@@ -7,8 +7,8 @@
 # (або в систему) як довірений кореневий сертифікат.
 set -euo pipefail
 
-API_DOMAIN=${API_DOMAIN:-api.olesia-bokhonok.politechlinux}
-SITE_DOMAIN=${SITE_DOMAIN:-olesia-bokhonok.politechlinux}
+API_DOMAIN=${API_DOMAIN:-api.olesia-bokhonok.politechlinux.webuniverseua.com}
+SITE_DOMAIN=${SITE_DOMAIN:-olesia-bokhonok.politechlinux.webuniverseua.com}
 DIR=/etc/ssl/designcheck
 mkdir -p "$DIR"
 cd "$DIR"

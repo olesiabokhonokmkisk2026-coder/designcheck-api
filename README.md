@@ -9,9 +9,9 @@ DesignCheck — сервіс для дизайнерів інтерфейсів.
 
 | | Адреса |
 |---|---|
-| API | https://api.olesia-bokhonok.politechlinux |
-| Документація (Swagger) | https://api.olesia-bokhonok.politechlinux/docs |
-| Вебінтерфейс | https://olesia-bokhonok.politechlinux (або https://api.olesia-bokhonok.politechlinux/app/) |
+| API | https://api.olesia-bokhonok.politechlinux.webuniverseua.com |
+| Документація (Swagger) | https://api.olesia-bokhonok.politechlinux.webuniverseua.com/docs |
+| Вебінтерфейс | https://olesia-bokhonok.politechlinux.webuniverseua.com (або https://api.olesia-bokhonok.politechlinux.webuniverseua.com/app/) |
 
 ## Архітектура
 
@@ -34,7 +34,7 @@ SQLite       Зовнішні джерела: The Color API (назви коль
 Усі основні ендпоінти потребують заголовка `X-API-Key`:
 
 ```bash
-curl -H "X-API-Key: sk_..." https://api.olesia-bokhonok.politechlinux/projects
+curl -H "X-API-Key: sk_..." https://api.olesia-bokhonok.politechlinux.webuniverseua.com/projects
 ```
 
 * немає ключа / неправильний / відкликаний ключ → `401`;

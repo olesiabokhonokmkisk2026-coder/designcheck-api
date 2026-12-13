@@ -2,11 +2,11 @@
 # Перевірка всіх вимог курсової одним скриптом (зручно для скріншотів у звіт).
 #
 # Використання (з будь-якого комп'ютера з curl і python3):
-#   API=https://api.olesia-bokhonok.politechlinux KEY=sk_... ADMIN_KEY=sk_... bash scripts/check-requirements.sh
+#   API=https://api.olesia-bokhonok.politechlinux.webuniverseua.com KEY=sk_... ADMIN_KEY=sk_... bash scripts/check-requirements.sh
 # Якщо використовується власний CA, додайте: CURL_OPTS="--cacert ca.crt"
 set -uo pipefail
 
-API=${API:-https://api.olesia-bokhonok.politechlinux}
+API=${API:-https://api.olesia-bokhonok.politechlinux.webuniverseua.com}
 KEY=${KEY:?Вкажіть KEY=ключ користувача}
 ADMIN_KEY=${ADMIN_KEY:-}
 CURL_OPTS=${CURL_OPTS:-}
