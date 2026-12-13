@@ -5,33 +5,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DesignCheck — токени і доступність</title>
   <meta name="description" content="Вебінтерфейс до DesignCheck API: дизайн-токени, контраст WCAG, палітри, шрифти, аудит доступності">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2318181B'/%3E%3Ccircle cx='12' cy='16' r='7' fill='%23FFB547'/%3E%3Ccircle cx='20' cy='16' r='7' fill='%236D6AF7' fill-opacity='.9'/%3E%3C/svg%3E">
+  <meta name="color-scheme" content="light dark">
+  <!-- Тема ставиться ДО відмальовування сторінки, щоб не було «спалаху» світлої теми -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23C8195F' stroke-width='3'/%3E%3Cpath d='M16 2v28M2 16h28' stroke='%23C8195F' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@500;600;700&family=Golos+Text:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Перейти до вмісту</a>
 
   <header class="topbar">
-    <a class="brand" href="#" aria-label="DesignCheck, на головну">
-      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-        <rect width="32" height="32" rx="9" fill="#18181B"/>
-        <circle cx="12" cy="16" r="7" fill="#FFB547"/>
-        <circle cx="20" cy="16" r="7" fill="#6D6AF7" fill-opacity=".9"/>
-      </svg>
-      <span>DesignCheck</span>
-    </a>
-    <nav class="tabs" role="tablist" aria-label="Розділи">
-      <button class="tab active" role="tab" aria-selected="true" data-tab="projects">Проєкти</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="tools">Інструменти</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="audit">Аудит доступності</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="me">Мій ключ</button>
-    </nav>
-    <button id="keyButton" class="key-chip" type="button">
-      <span class="dot" id="keyDot" aria-hidden="true"></span><span id="keyLabel">Ключ не задано</span>
-    </button>
+    <div class="topbar-inner">
+      <a class="brand" href="#" aria-label="DesignCheck, на головну">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M16 2v28M2 16h28" stroke="currentColor" stroke-width="2.5"/>
+        </svg>
+        <span>DesignCheck</span>
+      </a>
+
+      <nav class="tabs" role="tablist" aria-label="Розділи">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="projects">Проєкти</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="tools">Інструменти</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="audit">Аудит доступності</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="me">Мій ключ</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="sr-only" id="themeLabel">Увімкнути темну тему</span>
+        </button>
+        <button id="keyButton" class="key-chip" type="button">
+          <span class="dot" id="keyDot" aria-hidden="true"></span><span id="keyLabel">Ключ не задано</span>
+        </button>
+      </div>
+    </div>
+    <!-- Шкала кольорів активного проєкту: як контрольна шкала на друкованому відбитку -->
+    <div class="proof-strip" id="proofStrip" aria-hidden="true"></div>
   </header>
 
   <main id="main">
@@ -41,15 +68,16 @@
         <aside class="sidebar">
           <div class="sidebar-head">
             <h2>Дизайн-системи</h2>
-            <button class="btn small primary" id="newProject" type="button">+ Новий</button>
+            <button class="btn small primary" id="newProject" type="button">Новий проєкт</button>
           </div>
           <ul id="projectList" class="project-list"></ul>
         </aside>
 
         <div class="workspace" id="projectView">
           <div class="empty-state">
-            <h1>Оберіть або створіть проєкт</h1>
-            <p>Проєкт — це набір колірних токенів і шрифтів однієї дизайн-системи. Сервіс перевірить контраст кожної пари «текст на фоні» і експортує токени в код.</p>
+            <h1>Зберіть палітру і перевірте, чи її можна прочитати</h1>
+            <p>Проєкт — це кольори та шрифти однієї дизайн-системи. Додайте токени, і сервіс перевірить кожну пару «текст на фоні» за WCAG та підготує код для розробників.</p>
+            <button class="btn primary" type="button" data-action="new-project">Створити перший проєкт</button>
           </div>
         </div>
       </div>
@@ -57,51 +85,56 @@
 
     <!-- ================================================= ІНСТРУМЕНТИ -->
     <section id="tab-tools" class="panel" role="tabpanel" aria-label="Інструменти">
-      <div class="tools-grid">
-        <article class="card tool">
-          <header><h2>Контраст WCAG</h2><p class="muted">Перевірка пари «текст на фоні»</p></header>
+      <article class="contrast-lab">
+        <div class="preview" id="contrastPreview">
+          <p class="preview-large">Аа Бб Її</p>
+          <p class="preview-normal">Звичайний текст інтерфейсу, 16 пікселів. Чи зручно його читати людині зі слабким зором?</p>
+        </div>
+        <div class="contrast-controls">
+          <header>
+            <h2>Контраст WCAG</h2>
+            <p class="muted">Оберіть колір тексту і фону. Результат оновлюється одразу.</p>
+          </header>
           <div class="pair-inputs">
-            <label>Текст<span class="color-field"><input type="color" id="cFgPick" value="#6B7280"><input id="cFg" value="#6B7280" maxlength="7" spellcheck="false"></span></label>
-            <button class="icon-btn" id="swapColors" type="button" aria-label="Поміняти місцями">⇄</button>
-            <label>Фон<span class="color-field"><input type="color" id="cBgPick" value="#FFFFFF"><input id="cBg" value="#FFFFFF" maxlength="7" spellcheck="false"></span></label>
-          </div>
-          <div class="preview" id="contrastPreview">
-            <p class="preview-large">Великий заголовок</p>
-            <p class="preview-normal">Звичайний текст інтерфейсу, 16 пікселів. Чи зручно його читати?</p>
+            <label>Текст<span class="color-field"><input type="color" id="cFgPick" value="#6B7280" aria-label="Колір тексту"><input id="cFg" value="#6B7280" maxlength="7" spellcheck="false" aria-label="HEX кольору тексту"></span></label>
+            <button class="icon-btn" id="swapColors" type="button" aria-label="Поміняти текст і фон місцями">⇄</button>
+            <label>Фон<span class="color-field"><input type="color" id="cBgPick" value="#FFFFFF" aria-label="Колір фону"><input id="cBg" value="#FFFFFF" maxlength="7" spellcheck="false" aria-label="HEX кольору фону"></span></label>
           </div>
           <div class="ratio-row">
             <div class="ratio" id="ratioValue">—</div>
             <div class="badges" id="ratioBadges"></div>
           </div>
           <p class="suggestion" id="ratioSuggestion"></p>
-        </article>
+        </div>
+      </article>
 
-        <article class="card tool">
-          <header><h2>Шкала відтінків</h2><p class="muted">50–950 від базового кольору, контраст на білому</p></header>
+      <div class="tools-grid">
+        <article class="tool">
+          <header><h2>Шкала відтінків</h2><p class="muted">Від 50 до 950, з контрастом кожного відтінку на білому</p></header>
           <div class="row">
-            <span class="color-field"><input type="color" id="shadePick" value="#6D6AF7"><input id="shadeHex" value="#6D6AF7" maxlength="7" spellcheck="false"></span>
-            <button class="btn" id="shadeBtn" type="button">Побудувати</button>
+            <span class="color-field"><input type="color" id="shadePick" value="#C8195F" aria-label="Базовий колір"><input id="shadeHex" value="#C8195F" maxlength="7" spellcheck="false" aria-label="HEX базового кольору"></span>
+            <button class="btn" id="shadeBtn" type="button">Побудувати шкалу</button>
           </div>
           <div class="shades" id="shadesOut"></div>
           <div class="color-info" id="colorInfo"></div>
         </article>
 
-        <article class="card tool">
-          <header><h2>Генератор палітри</h2><p class="muted">Colormind доповнить ваші кольори до 5</p></header>
+        <article class="tool">
+          <header><h2>Генератор палітри</h2><p class="muted">Colormind доповнить ваш колір ще чотирма</p></header>
           <div class="row">
-            <span class="color-field"><input type="color" id="seedPick" value="#FFB547"><input id="seedHex" value="#FFB547" maxlength="7" spellcheck="false"></span>
-            <label class="switch"><input type="checkbox" id="useSeed" checked> <span>закріпити колір</span></label>
-            <button class="btn primary" id="paletteBtn" type="button">Згенерувати</button>
+            <span class="color-field"><input type="color" id="seedPick" value="#0B6E91" aria-label="Колір для палітри"><input id="seedHex" value="#0B6E91" maxlength="7" spellcheck="false" aria-label="HEX кольору для палітри"></span>
+            <label class="switch"><input type="checkbox" id="useSeed" checked> <span>Зберегти цей колір</span></label>
+            <button class="btn primary" id="paletteBtn" type="button">Згенерувати палітру</button>
           </div>
           <div class="palette" id="paletteOut"></div>
           <p class="muted small" id="paletteSource"></p>
         </article>
 
-        <article class="card tool">
-          <header><h2>Шрифтова пара</h2><p class="muted">Шрифт для тексту до вашого заголовка (з кирилицею)</p></header>
+        <article class="tool tool-wide">
+          <header><h2>Шрифтова пара</h2><p class="muted">Шрифт для основного тексту до вашого заголовка, лише з кирилицею</p></header>
           <div class="row">
             <select id="headingFont" aria-label="Шрифт заголовків"></select>
-            <button class="btn" id="pairBtn" type="button">Підібрати</button>
+            <button class="btn" id="pairBtn" type="button">Підібрати пару</button>
           </div>
           <div id="pairsOut" class="pairs"></div>
           <p class="muted small" id="fontsSource"></p>
@@ -111,20 +144,20 @@
 
     <!-- ================================================= АУДИТ -->
     <section id="tab-audit" class="panel" role="tabpanel" aria-label="Аудит доступності">
-      <div class="audit-head card">
+      <div class="audit-head">
         <h1>Аудит доступності сторінки</h1>
-        <p class="muted">Сервіс завантажить сторінку і перевірить 13 правил WCAG 2.2: alt у зображень, підписи полів, назви кнопок, структуру заголовків, мову, масштабування та інші.</p>
+        <p class="muted">Вставте адресу. Сервіс завантажить сторінку і перевірить 13 правил WCAG 2.2: опис зображень, підписи полів, назви кнопок, структуру заголовків, мову і масштабування.</p>
         <form id="auditForm" class="audit-form">
           <label class="sr-only" for="auditUrl">Адреса сторінки</label>
           <input id="auditUrl" type="url" required placeholder="https://example.com" autocomplete="url">
           <select id="auditProject" aria-label="Прив'язати до проєкту"><option value="">Без проєкту</option></select>
-          <button class="btn primary" type="submit" id="auditBtn">Перевірити</button>
+          <button class="btn primary" type="submit" id="auditBtn">Перевірити сторінку</button>
         </form>
       </div>
       <div class="layout audit-layout">
         <div id="auditResult" class="workspace"></div>
         <aside class="sidebar">
-          <div class="sidebar-head"><h2>Історія</h2></div>
+          <div class="sidebar-head"><h2>Попередні перевірки</h2></div>
           <ul id="auditHistory" class="project-list"></ul>
         </aside>
       </div>
@@ -142,10 +175,8 @@
   </main>
 
   <footer class="footer">
-    <span id="versionInfo">версія —</span>
-    <span aria-hidden="true">·</span>
+    <span id="versionInfo">Версія невідома</span>
     <a id="docsLink" href="#" target="_blank" rel="noopener">Документація API</a>
-    <span aria-hidden="true">·</span>
     <span>Бохонок Олеся, КІСК-12, НУ «Львівська політехніка»</span>
   </footer>
 
@@ -158,7 +189,7 @@
       <input type="password" id="keyInput" placeholder="sk_…" autocomplete="off" required>
       <div class="dialog-actions">
         <button type="button" class="btn ghost" id="keyForget">Забути ключ</button>
-        <button type="submit" class="btn primary">Зберегти</button>
+        <button type="submit" class="btn primary">Зберегти ключ</button>
       </div>
     </form>
   </dialog>
@@ -170,14 +201,14 @@
       <div class="form-grid">
         <label class="wide">Назва<input name="name" required minlength="2" maxlength="80"></label>
         <label class="wide">Опис<textarea name="description" rows="2" maxlength="500"></textarea></label>
-        <label>Шрифт заголовків<input name="heading_font" maxlength="60" placeholder="Unbounded" list="fontOptions"></label>
-        <label>Шрифт тексту<input name="body_font" maxlength="60" placeholder="Inter" list="fontOptions"></label>
+        <label>Шрифт заголовків<input name="heading_font" maxlength="60" placeholder="Geologica" list="fontOptions"></label>
+        <label>Шрифт тексту<input name="body_font" maxlength="60" placeholder="Golos Text" list="fontOptions"></label>
       </div>
       <datalist id="fontOptions"></datalist>
       <p class="form-error" id="projectError" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" class="btn ghost" data-close>Скасувати</button>
-        <button type="submit" class="btn primary">Зберегти</button>
+        <button type="submit" class="btn primary">Зберегти проєкт</button>
       </div>
     </form>
   </dialog>

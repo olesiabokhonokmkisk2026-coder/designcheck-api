@@ -71,6 +71,32 @@ function debounce(fn, ms = 300) {
 function loadKey() { try { return localStorage.getItem("apiKey"); } catch { return null; } }
 function saveKey(k) { try { k ? localStorage.setItem("apiKey", k) : localStorage.removeItem("apiKey"); } catch { /* ігноруємо */ } }
 
+// ---------------------------------------------------------------- тема
+// Початкову тему ставить скрипт у <head> (з localStorage або налаштувань системи).
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const dark = theme === "dark";
+  $("#themeToggle").setAttribute("aria-pressed", String(dark));
+  $("#themeLabel").textContent = dark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
+  $("#themeToggle").title = $("#themeLabel").textContent;
+}
+$("#themeToggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try { localStorage.setItem("theme", next); } catch { /* ігноруємо */ }
+});
+applyTheme(document.documentElement.dataset.theme || "light");
+
+// ---------------------------------------------------------------- контрольна шкала
+// Смужка під шапкою показує кольори відкритого проєкту, як контрольна шкала
+// на друкованому відбитку. Без проєкту — кольори тріадного друку (CMYK).
+const PROCESS_COLORS = ["#00A3E0", "#C8195F", "#FFD400", "#1A1C23", "#8A8F9C", "#DCDFE5"];
+function setProofStrip(colors) {
+  const list = colors && colors.length ? colors : PROCESS_COLORS;
+  $("#proofStrip").innerHTML = list.map((c) => `<span style="background:${esc(c)}"></span>`).join("");
+}
+setProofStrip();
+
 // ---------------------------------------------------------------- запит до API
 async function api(path, { method = "GET", body, auth = true, raw = false } = {}) {
   const headers = {};
@@ -148,7 +174,7 @@ async function loadProjects(selectId) {
     renderProjectList();
     const id = selectId ?? state.current?.id ?? state.projects[0]?.id;
     if (id) openProject(id);
-    else $("#projectView").innerHTML = EMPTY_PROJECT_HTML;
+    else { $("#projectView").innerHTML = EMPTY_PROJECT_HTML; setProofStrip(); }
   } catch (e) { toast(e.message, true); }
 }
 
@@ -157,7 +183,7 @@ function renderProjectList() {
     <li><button type="button" data-id="${p.id}" class="${state.current?.id === p.id ? "active" : ""}">
       <span>${esc(p.name)}</span>
       <span class="meta">${p.colors_count} кольорів · ${p.audits_count} аудитів</span>
-    </button></li>`).join("") : `<li class="muted small" style="padding:8px">Проєктів ще немає</li>`;
+    </button></li>`).join("") : `<li class="muted small" style="padding:10px 12px">Проєктів ще немає. Створіть перший кнопкою вище.</li>`;
 }
 
 $("#projectList").addEventListener("click", (e) => {
@@ -178,6 +204,7 @@ async function openProject(id) {
 }
 
 function renderProject(p, matrix) {
+  setProofStrip(p.colors.map((c) => c.hex));
   const roleOptions = Object.entries(ROLES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   $("#projectView").innerHTML = `
     <div class="card">
@@ -304,6 +331,7 @@ function downloadExport() {
 
 $("#projectView").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-action]");
+  if (btn?.dataset.action === "new-project") return openProjectDialog();
   if (!btn || !state.current) return;
   const action = btn.dataset.action;
   try {
@@ -503,7 +531,7 @@ $("#auditForm").addEventListener("submit", async (e) => {
 });
 
 function renderAudit(a) {
-  const color = a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "var(--warm)" : "var(--crit)";
+  const color = a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "var(--warm)" : "var(--fail)";
   const s = a.stats;
   $("#auditResult").innerHTML = `
     <div class="card score-card">
@@ -533,7 +561,7 @@ async function loadAuditHistory() {
     $("#auditHistory").innerHTML = items.length ? items.map((a) => `
       <li><button type="button" data-id="${a.id}">
         <span class="mono small" style="word-break:break-all">${esc(a.url.replace(/^https?:\/\//, ""))}</span>
-        <span class="meta"><b style="color:${a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "#a16207" : "var(--crit)"}">${a.score}</b> · ${a.issues_count} проблем · ${fmtDate(a.created_at)}</span>
+        <span class="meta"><b style="color:${a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "var(--warm)" : "var(--fail)"}">${a.score}</b> · ${a.issues_count} проблем · ${fmtDate(a.created_at)}</span>
       </button></li>`).join("") : `<li class="muted small" style="padding:8px">Аудитів ще не було</li>`;
   } catch (e) { toast(e.message, true); }
 }
@@ -585,7 +613,7 @@ async function loadVersion() {
   $("#docsLink").href = API_BASE + "/docs";
   try {
     const v = await api("/version", { auth: false });
-    $("#versionInfo").innerHTML = `версія <b>${esc(v.version)}</b> · коміт <span class="mono">${esc(v.git.commit_short || "невідомо")}</span>`;
+    $("#versionInfo").innerHTML = `Версія <b>${esc(v.version)}</b>, коміт <span class="mono">${esc(v.git.commit_short || "невідомо")}</span>`;
   } catch {
     $("#versionInfo").textContent = "API недоступне";
   }
