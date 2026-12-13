@@ -1,9 +1,5 @@
 """Точка входу застосунку FastAPI.
 
-Етап 8: усі основні ендпоінти, автентифікація, обмеження частоти
-запитів (429) і журнал запитів. Дозвіл CORS для вебінтерфейсу
-додається разом із самим інтерфейсом.
-
 Запуск локально:   uvicorn app.main:app --reload
 На сервері:        systemd запускає uvicorn на 127.0.0.1:8000, а Nginx
                    приймає HTTPS-запити на api.<домен> і проксує їх сюди.
@@ -13,6 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .config import settings
@@ -72,6 +69,16 @@ app = FastAPI(
     openapi_tags=TAGS,
     lifespan=lifespan,
 )
+
+# CORS: дозволяємо браузеру звертатися до API з нашого сайту
+if settings.CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["X-API-Key", "Content-Type"],
+        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", "X-Color-Name-Source"],
+    )
 
 app.middleware("http")(log_requests)
 

@@ -7,6 +7,7 @@
   python manage.py create-key --name "Вебсайт" --rate-limit 120
   python manage.py list-keys
   python manage.py revoke-key 3
+  python manage.py seed-demo --key-id 1
 
 Перший адмін-ключ створюється саме тут (на сервері), бо через API
 ключ можна створити лише маючи інший адмін-ключ.
@@ -17,6 +18,21 @@ import sys
 
 from app.db import get_db, init_db, now_iso
 from app.security import generate_key, hash_key
+
+# Демонстраційна дизайн-система. Навмисно містить пари кольорів,
+# які НЕ проходять WCAG AA, щоб матриця контрастів показала проблеми.
+DEMO_PROJECT = ("Демо: застосунок бібліотеки", "Демонстраційна дизайн-система для курсової роботи",
+                "Unbounded", "Inter")
+DEMO_COLORS = [
+    ("primary", "#2563EB", "brand"),
+    ("text", "#111827", "text"),
+    ("text-muted", "#9CA3AF", "text-muted"),
+    ("background", "#FFFFFF", "background"),
+    ("surface", "#F3F4F6", "surface"),
+    ("border", "#D1D5DB", "border"),
+    ("success", "#16A34A", "success"),
+    ("error", "#DC2626", "error"),
+]
 
 
 def cmd_init_db(_args):
@@ -59,6 +75,27 @@ def cmd_revoke_key(args):
     print("Ключ відкликано." if cur.rowcount else "Ключ не знайдено.")
 
 
+def cmd_seed_demo(args):
+    init_db()
+    ts = now_iso()
+    with get_db() as db:
+        if db.execute("SELECT 1 FROM api_keys WHERE id = ?", (args.key_id,)).fetchone() is None:
+            print(f"Ключ id={args.key_id} не знайдено. Спершу створіть ключ: python manage.py create-key ...")
+            return
+        cur = db.execute(
+            "INSERT INTO projects (name, description, heading_font, body_font, created_by, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (*DEMO_PROJECT, args.key_id, ts, ts),
+        )
+        pid = cur.lastrowid
+        for token, hex_value, role in DEMO_COLORS:
+            db.execute(
+                "INSERT INTO colors (project_id, token, hex, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (pid, token, hex_value, role, ts, ts),
+            )
+    print(f"Створено демо-проєкт id={pid} з {len(DEMO_COLORS)} кольорами для ключа id={args.key_id}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Адміністрування DesignCheck API")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -76,6 +113,10 @@ def main():
     p = sub.add_parser("revoke-key", help="відкликати ключ")
     p.add_argument("id", type=int)
     p.set_defaults(func=cmd_revoke_key)
+
+    p = sub.add_parser("seed-demo", help="створити демонстраційний проєкт")
+    p.add_argument("--key-id", type=int, default=1, help="якому ключу належатиме проєкт")
+    p.set_defaults(func=cmd_seed_demo)
 
     args = parser.parse_args()
     args.func(args)
