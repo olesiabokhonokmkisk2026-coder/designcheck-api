@@ -9,7 +9,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..audit.fetcher import FetchError, fetch_html
-from ..audit.rules import run_audit
+from ..audit.rules import describe_issue, run_audit
 from ..db import get_db, now_iso
 from ..schemas import AuditCreate
 from ..security import require_api_key
@@ -23,7 +23,8 @@ def _row_out(row, full: bool) -> dict:
     d["stats"] = json.loads(d["stats"])
     d["issues_count"] = len(issues)
     if full:
-        d["issues"] = issues
+        # пояснення правил додаються під час читання, тому вони є і в старих аудитах
+        d["issues"] = [describe_issue(i) for i in issues]
     return d
 
 
@@ -46,6 +47,14 @@ async def create_audit(body: AuditCreate, response: Response, key: dict = Depend
         page = await fetch_html(url)
     except FetchError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
+    if page["status"] >= 400:
+        # Сайт віддав сторінку помилки або перевірку «чи ви не робот» (напр. Cloudflare,
+        # «Just a moment...»). Оцінка такої сторінки ввела б в оману, тому аудит не зберігаємо.
+        raise HTTPException(
+            status_code=502,
+            detail=(f"Сайт відповів кодом {page['status']}: замість сторінки отримано помилку або "
+                    "перевірку «чи ви не робот». Аудит такої відповіді був би неточним, тому його не виконано."),
+        )
     result = run_audit(page["html"])
     result["stats"]["page_bytes"] = page["bytes"]
     with get_db() as db:

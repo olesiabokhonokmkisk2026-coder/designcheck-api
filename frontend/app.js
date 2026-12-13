@@ -122,16 +122,23 @@ async function api(path, { method = "GET", body, auth = true, raw = false } = {}
     err.status = res.status;
     throw err;
   }
-  if (auth) setKeyStatus(true, res.headers.get("X-RateLimit-Remaining"));
+  if (auth) setKeyStatus(true, res.headers.get("X-RateLimit-Remaining"), res.headers.get("X-RateLimit-Limit"));
   return raw ? res.text() : res.json();
 }
 
 // ---------------------------------------------------------------- ключ
-function setKeyStatus(ok, remaining) {
+// Кнопка ключа показує префікс ключа і скільки запитів ще можна зробити цієї хвилини
+// (сервер повідомляє це в заголовках X-RateLimit-Remaining і X-RateLimit-Limit).
+function setKeyStatus(ok, remaining, limit) {
   $("#keyDot").className = "dot " + (ok === true ? "ok" : ok === false ? "bad" : "");
-  if (!state.key) $("#keyLabel").textContent = "Ключ не задано";
-  else if (ok === false) $("#keyLabel").textContent = "Ключ недійсний";
-  else $("#keyLabel").textContent = `${state.key.slice(0, 10)}…` + (remaining != null ? ` · ${remaining} зап./хв` : "");
+  const btn = $("#keyButton");
+  if (!state.key) { $("#keyLabel").textContent = "Ключ не задано"; btn.title = "Ввести ключ API"; return; }
+  if (ok === false) { $("#keyLabel").textContent = "Ключ недійсний"; btn.title = "Ключ не прийнято. Введіть інший"; return; }
+  const quota = remaining != null && limit != null ? `, ${remaining} з ${limit}` : "";
+  $("#keyLabel").textContent = `${state.key.slice(0, 10)}…${quota}`;
+  btn.title = quota
+    ? `Ключ ${state.key.slice(0, 10)}…: цієї хвилини ще можна зробити ${remaining} запитів із ${limit}`
+    : `Ключ ${state.key.slice(0, 10)}…`;
 }
 
 function openKeyDialog() {
@@ -205,6 +212,8 @@ async function openProject(id) {
 
 function renderProject(p, matrix) {
   setProofStrip(p.colors.map((c) => c.hex));
+  if (p.heading_font) loadFontCss(p.heading_font);
+  if (p.body_font) loadFontCss(p.body_font);
   const roleOptions = Object.entries(ROLES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   $("#projectView").innerHTML = `
     <div class="card">
@@ -213,9 +222,14 @@ function renderProject(p, matrix) {
           <h1>${esc(p.name)}</h1>
           ${p.description ? `<p class="muted">${esc(p.description)}</p>` : ""}
           <div class="fonts-line">
-            <span>Заголовки: <b>${esc(p.heading_font || "—")}</b></span>
-            <span>Текст: <b>${esc(p.body_font || "—")}</b></span>
+            <span>Заголовки: <b>${esc(p.heading_font || "не вибрано")}</b></span>
+            <span>Текст: <b>${esc(p.body_font || "не вибрано")}</b></span>
           </div>
+          ${p.heading_font || p.body_font ? `
+          <div class="font-preview">
+            <p class="font-preview-h" style="font-family:'${esc(p.heading_font || "")}', var(--font-display)">${esc(p.name)}</p>
+            <p class="font-preview-b" style="font-family:'${esc(p.body_font || "")}', var(--font-body)">Так виглядатиме основний текст вашого продукту: спокійний, зручний для читання абзац.</p>
+          </div>` : ""}
         </div>
         <div class="row">
           <button class="btn small" data-action="edit" type="button">Редагувати</button>
@@ -366,15 +380,21 @@ function confirmTwice(what) {
 }
 
 // ---------- діалог проєкту
-function openProjectDialog(project = null) {
+async function openProjectDialog(project = null) {
   const form = $("#projectForm");
   form.reset();
   form.dataset.id = project?.id ?? "";
   $("#projectTitle").textContent = project ? "Редагувати проєкт" : "Новий проєкт";
   $("#projectError").textContent = "";
-  if (project) for (const k of ["name", "description", "heading_font", "body_font"]) form.elements[k].value = project[k] ?? "";
-  ensureFontList();
   $("#projectDialog").showModal();
+  await ensureFontList();
+  for (const k of ["name", "description"]) form.elements[k].value = project?.[k] ?? "";
+  for (const k of ["heading_font", "body_font"]) {
+    const select = form.elements[k], value = project?.[k] ?? "";
+    // шрифт проєкту може бути відсутній у каталозі (напр. введений через API) — додаємо його
+    if (value && ![...select.options].some((o) => o.value === value)) select.add(new Option(value, value), 1);
+    select.value = value;
+  }
 }
 
 $("#newProject").addEventListener("click", () => openProjectDialog());
@@ -474,7 +494,8 @@ async function ensureFontList() {
     const data = await api("/fonts?limit=200");
     state.fontsLoaded = true;
     $("#headingFont").innerHTML = data.items.map((f) => `<option>${esc(f.family)}</option>`).join("");
-    $("#fontOptions").innerHTML = data.items.map((f) => `<option value="${esc(f.family)}">`).join("");
+    const options = `<option value="">Не вибрано</option>` + data.items.map((f) => `<option value="${esc(f.family)}">${esc(f.family)}</option>`).join("");
+    for (const name of ["heading_font", "body_font"]) $("#projectForm").elements[name].innerHTML = options;
     const pd = data.items.find((f) => f.family === "Playfair Display");
     if (pd) $("#headingFont").value = pd.family;
     $("#fontsSource").textContent = data.source === "google-fonts" ? "Каталог: Google Fonts API" : "Каталог: вбудований список (ключ Google Fonts не налаштовано)";
@@ -530,6 +551,53 @@ $("#auditForm").addEventListener("submit", async (e) => {
   btn.disabled = false;
 });
 
+const SEVERITY_TEXT = {
+  critical: "частина людей зовсім не зможе скористатися сторінкою",
+  serious: "користуватися можна, але дуже незручно",
+  moderate: "заважає орієнтуватися на сторінці",
+  minor: "дрібниця, яку варто виправити",
+};
+
+function timesWord(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "раз";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return "рази";
+  return "разів";
+}
+
+function scoreVerdict(score) {
+  if (score >= 90) return "Добрий рівень: автоматична перевірка знайшла лише дрібниці.";
+  if (score >= 60) return "Є помітні проблеми: частині людей буде незручно користуватися сторінкою.";
+  return "Серйозні проблеми: для частини людей сторінка фактично недоступна.";
+}
+
+function renderIssue(i) {
+  const fixCode = i.fix_before && i.fix_after ? `
+        <div class="fix-code">
+          <div><span class="fix-label">Було</span><code>${esc(i.fix_before)}</code></div>
+          <div><span class="fix-label good">Стало</span><code>${esc(i.fix_after)}</code></div>
+        </div>` : "";
+  return `
+    <article class="issue ${i.severity}">
+      <header class="issue-head">
+        <h3>${esc(i.title)}</h3>
+        <span class="sev ${i.severity}">${SEVERITY[i.severity]}</span>
+      </header>
+      <p class="issue-sub">Знайдено ${i.count} ${timesWord(i.count)}${i.penalty ? `, мінус ${i.penalty} балів` : ""}. Наслідок: ${SEVERITY_TEXT[i.severity]}.</p>
+      <dl class="issue-body">
+        ${i.problem ? `<dt>Що не так</dt><dd>${esc(i.problem)}</dd>` : ""}
+        ${i.who ? `<dt>Кому це заважає</dt><dd>${esc(i.who)}</dd>` : ""}
+        <dt>Як виправити</dt><dd>${esc(i.hint)}${fixCode}</dd>
+      </dl>
+      <details>
+        <summary>Де саме на сторінці: ${i.examples.length === i.count ? "" : `перші ${i.examples.length} з ${i.count}, `}фрагменти коду</summary>
+        <p class="ex-note">Це шматки HTML-коду перевіреної сторінки, у яких знайдено проблему. Знайдіть їх у коді сайту (у браузері: права кнопка миші → «Переглянути код»).</p>
+        ${i.examples.map((x) => `<code class="ex">${esc(x)}</code>`).join("")}
+      </details>
+      ${i.wcag_url ? `<a class="wcag-link" href="${esc(i.wcag_url)}" target="_blank" rel="noopener">Критерій WCAG ${esc(i.wcag)} на сайті W3C (англійською)</a>` : `<p class="muted small">Критерій WCAG ${esc(i.wcag)}</p>`}
+    </article>`;
+}
+
 function renderAudit(a) {
   const color = a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "var(--warm)" : "var(--fail)";
   const s = a.stats;
@@ -539,20 +607,21 @@ function renderAudit(a) {
       <div style="min-width:0">
         <h2>${esc(a.page_title || "Сторінка без заголовка")}</h2>
         <p class="muted mono" style="word-break:break-all">${esc(a.final_url || a.url)}</p>
+        <p class="verdict">${scoreVerdict(a.score)}</p>
         <div class="stats-line">
-          <span>HTTP ${a.http_status}</span><span>${s.images} зображень</span><span>${s.links} посилань</span>
+          <span>${s.images} зображень</span><span>${s.links} посилань</span>
           <span>${s.headings} заголовків</span><span>${s.form_fields} полів форм</span>
-          <span>правил порушено: ${s.rules_failed} з ${s.rules_checked}</span><span>${fmtDate(a.created_at)}</span>
+          <span>порушено ${s.rules_failed} правил із ${s.rules_checked}</span><span>${fmtDate(a.created_at)}</span>
         </div>
       </div>
     </div>
-    ${a.issues.length ? a.issues.map((i) => `
-      <div class="issue ${i.severity}">
-        <div class="issue-head"><h3>${esc(i.title)} <span class="muted small">× ${i.count}</span></h3>
-          <span class="sev ${i.severity}">${SEVERITY[i.severity]} · WCAG ${esc(i.wcag)}</span></div>
-        <p>${esc(i.hint)}</p>
-        <details><summary>Приклади (${i.examples.length})</summary>${i.examples.map((x) => `<code class="ex">${esc(x)}</code>`).join("")}</details>
-      </div>`).join("") : `<div class="card"><h2>Проблем не знайдено</h2><p class="muted">Автоматична перевірка пройдена. Для повної впевненості протестуйте сторінку з клавіатури та екранним читачем.</p></div>`}`;
+    <details class="card how-score">
+      <summary>Як рахується оцінка</summary>
+      <p>Перевірка починається зі 100 балів. За кожне порушене правило знімаються бали залежно від серйозності:
+        критично — 15, серйозно — 8, помірно — 4, незначно — 2. Якщо одна проблема трапляється 5 разів і більше, штраф подвоюється.</p>
+      <p>Це автоматична перевірка коду сторінки: вона знаходить типові помилки, але не замінює перевірку живими людьми з екранним читачем і клавіатурою.</p>
+    </details>
+    ${a.issues.length ? a.issues.map(renderIssue).join("") : `<div class="card"><h2>Проблем не знайдено</h2><p class="muted">Автоматична перевірка пройдена. Для повної впевненості протестуйте сторінку з клавіатури та екранним читачем.</p></div>`}`;
 }
 
 async function loadAuditHistory() {

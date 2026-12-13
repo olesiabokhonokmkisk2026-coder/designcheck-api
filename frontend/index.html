@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@500;600;700&family=Golos+Text:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <!-- ?v=… змінюється з кожним оновленням оформлення, щоб браузер не брав стару копію з кешу -->
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <a class="skip" href="#main">Перейти до вмісту</a>
@@ -202,10 +202,10 @@
       <div class="form-grid">
         <label class="wide">Назва<input name="name" required minlength="2" maxlength="80"></label>
         <label class="wide">Опис<textarea name="description" rows="2" maxlength="500"></textarea></label>
-        <label>Шрифт заголовків<input name="heading_font" maxlength="60" placeholder="Geologica" list="fontOptions"></label>
-        <label>Шрифт тексту<input name="body_font" maxlength="60" placeholder="Golos Text" list="fontOptions"></label>
+        <label>Шрифт заголовків<select name="heading_font"><option value="">Не вибрано</option></select></label>
+        <label>Шрифт тексту<select name="body_font"><option value="">Не вибрано</option></select></label>
       </div>
-      <datalist id="fontOptions"></datalist>
+      <p class="form-hint">Шрифти — частина дизайн-системи, як і кольори: вони потрапляють в експорт токенів (<code>--font-heading</code>, <code>--font-body</code>). Їх можна не вибирати зараз і змінити пізніше кнопкою «Редагувати».</p>
       <p class="form-error" id="projectError" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" class="btn ghost" data-close>Скасувати</button>
@@ -215,6 +215,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
