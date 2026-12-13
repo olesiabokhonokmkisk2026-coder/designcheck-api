@@ -4,18 +4,19 @@
 * У базі зберігається не сам ключ, а його SHA-256 хеш. Навіть якщо
   файл бази викрадуть, ключі з нього відновити неможливо.
 * Немає ключа або він неправильний / відкликаний -> 401 Unauthorized.
+* Ключ правильний, але ліміт вичерпано -> 429 Too Many Requests.
 * Для адмін-ендпоінтів потрібна роль admin, інакше -> 403 Forbidden.
-
-Обмеження частоти запитів (429) додається в окремому коміті.
 """
 
 import hashlib
 import secrets
 
-from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi import Depends, HTTPException, Request, Response, Security, status
 from fastapi.security import APIKeyHeader
 
+from .config import settings
 from .db import get_db, now_iso
+from .ratelimit import limiter
 
 API_KEY_HEADER_NAME = "X-API-Key"
 
@@ -46,9 +47,10 @@ def _unauthorized(detail: str) -> HTTPException:
 
 def require_api_key(
     request: Request,
+    response: Response,
     api_key: str | None = Security(api_key_header),
 ) -> dict:
-    """Залежність FastAPI: перевіряє ключ. Повертає запис ключа з бази."""
+    """Залежність FastAPI: перевіряє ключ і ліміт. Повертає запис ключа з бази."""
     if not api_key:
         raise _unauthorized(f"Відсутній ключ API. Передайте його в заголовку {API_KEY_HEADER_NAME}.")
 
@@ -59,16 +61,34 @@ def require_api_key(
         ).fetchone()
 
     if row is None or not row["is_active"]:
-        # запам'ятовуємо лише початок переданого ключа (знадобиться для журналу запитів)
+        # у лог запишемо лише початок переданого ключа, щоб бачити спроби підбору
         request.scope["api_key"] = {"id": None, "prefix": api_key[:10] + "…(invalid)"}
         raise _unauthorized("Неправильний або відкликаний ключ API.")
 
     key = dict(row)
     request.scope["api_key"] = {"id": key["id"], "prefix": key["key_prefix"]}
 
+    limit = key["rate_limit"] or settings.RATE_LIMIT_PER_MINUTE
+    allowed, remaining, retry_after = limiter.hit(key["id"], limit)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Перевищено ліміт: {limit} запитів за хвилину. Спробуйте через {retry_after} с.",
+            headers={
+                "Retry-After": str(retry_after),
+                "X-RateLimit-Limit": str(limit),
+                "X-RateLimit-Remaining": "0",
+            },
+        )
+
+    response.headers["X-RateLimit-Limit"] = str(limit)
+    response.headers["X-RateLimit-Remaining"] = str(remaining)
+
     with get_db() as db:
         db.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (now_iso(), key["id"]))
 
+    key["effective_rate_limit"] = limit
+    key["remaining"] = remaining
     return key
 
 

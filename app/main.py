@@ -1,11 +1,12 @@
 """Точка входу застосунку FastAPI.
 
-Етап 7: службові ендпоінти, автентифікація за ключем API, проєкти
-і колірні токени, інструменти для кольору і шрифтів, зовнішні джерела
-(The Color API, Colormind, Google Fonts) і аудит доступності вебсторінок
-власним парсером. Ліміти і журнал запитів додаються в наступному коміті.
+Етап 8: усі основні ендпоінти, автентифікація, обмеження частоти
+запитів (429) і журнал запитів. Дозвіл CORS для вебінтерфейсу
+додається разом із самим інтерфейсом.
 
 Запуск локально:   uvicorn app.main:app --reload
+На сервері:        systemd запускає uvicorn на 127.0.0.1:8000, а Nginx
+                   приймає HTTPS-запити на api.<домен> і проксує їх сюди.
 """
 
 import logging
@@ -16,6 +17,7 @@ from fastapi import FastAPI
 from . import __version__
 from .config import settings
 from .db import init_db
+from .logging_mw import log_requests
 from .routers import account, admin, audits, projects, service, tools
 from .version import get_git_info
 
@@ -43,6 +45,10 @@ DESCRIPTION = """
 Усі основні ендпоінти потребують заголовка **`X-API-Key`**. Без ключа або з неправильним ключем — `401`.
 Натисніть **Authorize** угорі праворуч і вставте свій ключ, щоб тестувати запити просто тут.
 
+### Обмеження частоти
+Кожен ключ має ліміт запитів за хвилину. Понад ліміт — `429` і заголовок `Retry-After`.
+Поточний ліміт і залишок повертаються в заголовках `X-RateLimit-Limit` / `X-RateLimit-Remaining`.
+
 ### Кольори в адресі
 Колір в адресі пишеться без `#` (символ `#` у URL означає якір): `/tools/colors/2563EB`.
 
@@ -55,7 +61,7 @@ TAGS = [
     {"name": "Проєкти і токени", "description": "Дизайн-системи, колірні токени, матриця контрастів, експорт."},
     {"name": "Інструменти", "description": "Контраст WCAG, відтінки, опис кольору, палітри (Colormind), шрифти (Google Fonts)."},
     {"name": "Аудит доступності", "description": "Перевірка вебсторінки власним парсером за правилами WCAG."},
-    {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
+    {"name": "Акаунт і статистика", "description": "Інформація про власний ключ і статистика."},
     {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
 ]
 
@@ -66,6 +72,8 @@ app = FastAPI(
     openapi_tags=TAGS,
     lifespan=lifespan,
 )
+
+app.middleware("http")(log_requests)
 
 app.include_router(service.router)
 app.include_router(projects.router)

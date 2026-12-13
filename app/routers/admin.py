@@ -1,12 +1,12 @@
-"""Адміністрування: керування ключами API.
+"""Адміністрування: керування ключами та перегляд журналу запитів.
 
 Доступно лише ключам з роллю admin (інакше 403).
-Журнал запитів (/admin/logs) додається в окремому коміті.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import get_db, now_iso
+from ..ratelimit import limiter
 from ..schemas import KeyCreate, KeyUpdate
 from ..security import generate_key, hash_key, require_admin
 
@@ -72,3 +72,39 @@ def delete_key(key_id: int, admin: dict = Depends(require_admin)):
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Ключ не знайдено.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/logs", summary="Журнал запитів: хто, коли, до якого ендпоінта")
+def all_logs(
+    key_id: int | None = Query(None),
+    status_code: int | None = Query(None, ge=100, le=599),
+    path: str | None = Query(None, description="Початок шляху, напр. /projects"),
+    limit: int = Query(50, ge=1, le=500),
+    _admin: dict = Depends(require_admin),
+):
+    where, params = [], []
+    if key_id is not None:
+        where.append("l.key_id = ?")
+        params.append(key_id)
+    if status_code is not None:
+        where.append("l.status_code = ?")
+        params.append(status_code)
+    if path:
+        where.append("l.path LIKE ?")
+        params.append(path + "%")
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT l.ts, l.key_id, l.key_prefix, k.name AS key_name, l.method, l.path, l.query, "
+            "l.status_code, l.duration_ms, l.client_ip, l.user_agent "
+            f"FROM request_logs l LEFT JOIN api_keys k ON k.id = l.key_id{where_sql} "
+            "ORDER BY l.id DESC LIMIT ?",
+            params + [limit],
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.post("/ratelimit/reset", summary="Скинути лічильники rate limit (для демонстрації)")
+def reset_ratelimit(_admin: dict = Depends(require_admin)):
+    limiter.reset()
+    return {"ok": True}
