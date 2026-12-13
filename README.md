@@ -150,7 +150,8 @@ certbot certonly --standalone --cert-name olesia-bokhonok.politechlinux.webunive
   -d olesia-bokhonok.politechlinux.webuniverseua.com -d api.olesia-bokhonok.politechlinux.webuniverseua.com \
   --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"
 
-# 6. Nginx
+# 6. Nginx (довге доменне ім'я потребує більшої хеш-таблиці імен)
+cp deploy/nginx/conf.d/server-names.conf /etc/nginx/conf.d/
 cp deploy/nginx/snippets/designcheck-ssl-letsencrypt.conf /etc/nginx/snippets/designcheck-ssl.conf
 cp deploy/nginx/snippets/designcheck-ssl-params.conf /etc/nginx/snippets/
 cp deploy/nginx/designcheck-api.conf /etc/nginx/sites-available/
