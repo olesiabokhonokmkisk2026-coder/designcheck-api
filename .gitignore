@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Секрети і дані — ніколи не комітимо
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+GIT_COMMIT
+
+# Сертифікати і ключі
+*.pem
+*.key
+*.crt
+*.srl
+!deploy/**/*.example
+
+# IDE
+.vscode/
+.idea/
+.DS_Store

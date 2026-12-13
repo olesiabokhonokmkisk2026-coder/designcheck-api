@@ -1,0 +1,159 @@
+# DesignCheck API
+
+Курсова робота: власний API-сервіс на власному сервері.
+Автор: **Бохонок Олеся**, група КІСК-12, НУ «Львівська політехніка».
+
+DesignCheck — сервіс для дизайнерів інтерфейсів. Він зберігає дизайн-токени (кольори, шрифти),
+перевіряє контраст за WCAG 2.2, будує шкали відтінків, генерує палітри, підбирає шрифтові пари,
+експортує токени в CSS / JSON / Tailwind і проводить автоматичний аудит доступності вебсторінок.
+
+| | Адреса |
+|---|---|
+| API | https://api.olesia-bokhonok.politechlinux |
+| Документація (Swagger) | https://api.olesia-bokhonok.politechlinux/docs |
+| Вебінтерфейс | https://olesia-bokhonok.politechlinux (або https://api.olesia-bokhonok.politechlinux/app/) |
+
+## Архітектура
+
+```
+Клієнт (браузер, curl)
+   │  HTTPS :443
+   ▼
+Nginx ── TLS-сертифікат, редирект 80→443, маршрутизація за доменом і шляхом
+   │  HTTP 127.0.0.1:8000           │ статичні файли frontend/
+   ▼                                ▼
+Uvicorn + FastAPI (systemd)      Вебінтерфейс (HTML/CSS/JS)
+   │            │
+   ▼            ▼
+SQLite       Зовнішні джерела: The Color API (назви кольорів), Colormind (палітри),
+             Google Fonts API (каталог шрифтів), власний парсер сторінок (аудит)
+```
+
+## Автентифікація
+
+Усі основні ендпоінти потребують заголовка `X-API-Key`:
+
+```bash
+curl -H "X-API-Key: sk_..." https://api.olesia-bokhonok.politechlinux/projects
+```
+
+* немає ключа / неправильний / відкликаний ключ → `401`;
+* роль `user` намагається виконати адмін-дію → `403`;
+* перевищено ліміт запитів за хвилину → `429` + заголовок `Retry-After`.
+
+Ключі зберігаються в таблиці `api_keys` у вигляді SHA-256 хешу. Сам ключ показується один раз при створенні.
+Кожен ключ бачить лише свої проєкти й аудити.
+
+## Карта ендпоінтів
+
+Динамічна карта: `GET /endpoints`, інтерактивна документація: `GET /docs`.
+Кольори в адресі пишуться без `#`: `/tools/colors/2563EB`.
+
+### Службові (публічні, без ключа)
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| GET | `/` | Довідка про сервіс |
+| GET | `/version` | Версія `1.0.0` + git-коміт (визначається автоматично) |
+| GET | `/health` | Стан сервісу: база даних, налаштування зовнішніх джерел |
+| GET | `/endpoints` | Карта всіх ендпоінтів (генерується з OpenAPI) |
+| GET | `/docs`, `/redoc`, `/openapi.json` | Swagger UI / ReDoc / специфікація OpenAPI |
+
+### Основні (потрібен `X-API-Key`) — 30 ендпоінтів
+
+| # | Метод | Шлях | Опис |
+|---|---|---|---|
+| 1 | GET | `/projects` | Мої проєкти (дизайн-системи), пошук, пагінація |
+| 2 | POST | `/projects` | Створити проєкт (назва, опис, шрифти) |
+| 3 | GET | `/projects/{id}` | Проєкт з усіма кольорами |
+| 4 | PATCH | `/projects/{id}` | Змінити проєкт |
+| 5 | DELETE | `/projects/{id}` | Видалити проєкт разом з кольорами |
+| 6 | GET | `/projects/{id}/colors` | Колірні токени проєкту |
+| 7 | POST | `/projects/{id}/colors` | Додати колір (назва — з The Color API) |
+| 8 | PATCH | `/colors/{id}` | Змінити колір |
+| 9 | DELETE | `/colors/{id}` | Видалити колір |
+| 10 | GET | `/projects/{id}/contrast` | Матриця контрастів «текст на фоні» за WCAG |
+| 11 | GET | `/projects/{id}/export` | Експорт токенів: `css`, `json` (W3C Design Tokens), `tailwind` |
+| 12 | GET | `/tools/contrast?fg=&bg=` | Контраст двох кольорів, рівні AA/AAA, підказка кольору |
+| 13 | GET | `/tools/colors/{hex}` | Опис кольору: RGB, HSL, яскравість, назва |
+| 14 | GET | `/tools/colors/{hex}/shades` | Шкала відтінків 50–950 з контрастом |
+| 15 | POST | `/tools/palette` | Палітра з 5 кольорів (Colormind; локальний запасний генератор) |
+| 16 | GET | `/fonts` | Каталог шрифтів з фільтрами (кирилиця, категорія) |
+| 17 | GET | `/fonts/pairs?heading=` | Шрифт для тексту до шрифту заголовків |
+| 18 | POST | `/audits` | Аудит доступності сторінки за адресою |
+| 19 | GET | `/audits` | Історія аудитів |
+| 20 | GET | `/audits/{id}` | Повний звіт аудиту |
+| 21 | DELETE | `/audits/{id}` | Видалити аудит |
+| 22 | GET | `/me` | Інформація про свій ключ і залишок ліміту |
+| 23 | GET | `/me/logs` | Журнал власних запитів |
+| 24 | GET | `/stats` | Статистика: проєкти, кольори, середня оцінка аудитів |
+| 25 | GET | `/admin/keys` | Список ключів *(admin)* |
+| 26 | POST | `/admin/keys` | Створити ключ *(admin)* |
+| 27 | PATCH | `/admin/keys/{id}` | Заблокувати / змінити ліміт *(admin)* |
+| 28 | DELETE | `/admin/keys/{id}` | Видалити ключ *(admin)* |
+| 29 | GET | `/admin/logs` | Журнал усіх запитів: хто, коли, куди *(admin)* |
+| 30 | POST | `/admin/ratelimit/reset` | Скинути лічильники ліміту *(admin)* |
+
+## Зовнішні джерела даних
+
+| Джерело | Для чого | Якщо недоступне |
+|---|---|---|
+| [The Color API](https://www.thecolorapi.com) | Людська назва кольору | Назва не заповнюється, решта працює; відповіді кешуються в БД |
+| [Colormind](http://colormind.io/api-access/) | Генерація палітри нейромережею | Палітра будується локально за колірним колом |
+| [Google Fonts Developer API](https://developers.google.com/fonts/docs/developer_api) | Каталог шрифтів (потрібен ключ) | Вбудований список шрифтів з кирилицею |
+| Власний парсер сторінок | Аудит доступності | Зрозуміла помилка 4xx/5xx (тайм-аут, не HTML, завелика сторінка) |
+
+Аудит захищено від SSRF: дозволені лише http/https і порти 80/443, адреси внутрішніх мереж відхиляються,
+кожна переадресація перевіряється, тайм-аут 10 с, максимум 2 МБ.
+
+## Запуск локально
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env               # і змінити DB_PATH на data/app.db
+python manage.py init-db
+python manage.py create-key --name "Я (адмін)" --role admin
+python manage.py seed-demo --key-id 1
+uvicorn app.main:app --reload
+pytest -v
+```
+
+## Розгортання на сервері
+
+```bash
+sudo mkdir -p /opt/designcheck-api && sudo chown olesia:olesia /opt/designcheck-api
+git clone https://github.com/<user>/designcheck-api.git /opt/designcheck-api
+cd /opt/designcheck-api && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && nano .env
+.venv/bin/python manage.py init-db
+sudo cp deploy/systemd/designcheck-api.service /etc/systemd/system/
+sudo systemctl enable --now designcheck-api
+# далі Nginx + сертифікат, див. deploy/
+```
+
+Оновлення: `bash deploy/deploy.sh`.
+
+## Структура репозиторію
+
+```
+app/
+  main.py            точка входу, підключення маршрутів і middleware
+  config.py          налаштування з .env
+  db.py              SQLite: схема і з'єднання
+  security.py        перевірка ключа API, ролі
+  ratelimit.py       обмеження частоти запитів
+  logging_mw.py      логування запитів
+  version.py         статична версія + git-хеш
+  color_math.py      контраст WCAG, відтінки, гармонії (чисті функції)
+  schemas.py         схеми запитів/відповідей (Pydantic)
+  routers/           ендпоінти за групами
+  external/          зовнішні API: кольори, палітри, шрифти
+  audit/             парсер сторінок і правила доступності
+frontend/            вебінтерфейс (HTML/CSS/JS)
+deploy/              конфіги Nginx, systemd, скрипти деплою і сертифікатів
+scripts/             перевірка всіх вимог через curl
+tests/               автоматичні тести (pytest)
+manage.py            консольна утиліта: ключі, база, демо-дані
+```
