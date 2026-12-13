@@ -389,6 +389,14 @@ dialog input[type=password] { width: 100%; font-family: var(--font-mono); }
 .footer b { color: var(--ink-2); font-weight: 600; }
 
 /* ================================================================ адаптивність */
+@media (max-width: 1100px) {
+  /* вкладки переносяться на окремий рядок, щоб кнопка ключа не виходила за край */
+  .topbar-inner { flex-wrap: wrap; row-gap: 10px; }
+  .topbar-actions { margin-left: auto; }
+  .tabs { order: 3; width: 100%; margin-left: -4px; overflow-x: auto; }
+  .tab.active::after { display: none; }
+  .tab.active { background: var(--sheet); }
+}
 @media (max-width: 1000px) {
   .contrast-lab { grid-template-columns: 1fr; }
   .contrast-controls { border-left: 0; border-top: 1px solid var(--line); }
@@ -397,15 +405,11 @@ dialog input[type=password] { width: 100%; font-family: var(--font-mono); }
   .layout, .audit-layout { grid-template-columns: 1fr; }
   .sidebar { position: static; }
   .tools-grid { grid-template-columns: 1fr; }
-  .tab.active::after { display: none; }
-  .tab.active { background: var(--sheet); }
 }
 @media (max-width: 720px) {
   main { padding: 20px 16px 48px; }
   .topbar { position: static; }   /* на телефоні шапка не займає місце під час прокрутки */
-  .topbar-inner { flex-wrap: wrap; gap: 10px; padding: 10px 16px; }
-  .tabs { order: 3; width: 100%; margin: 0 -4px; overflow-x: auto; }
-  .topbar-actions { margin-left: auto; }
+  .topbar-inner { gap: 10px; padding: 10px 16px; }
   .key-chip { padding: 0 10px; }
   .key-chip #keyLabel { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card, .tool { padding: 18px; }
