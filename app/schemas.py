@@ -2,14 +2,11 @@
 
 FastAPI автоматично перевіряє вхідні дані за цими схемами
 (невалідні дані -> 422) і будує з них документацію Swagger.
-
-Етап 5: схеми проєктів, кольорів, палітри і ключів. Схема аудиту
-додається в окремому коміті.
 """
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 from . import color_math as cm
 
@@ -76,6 +73,11 @@ class PaletteRequest(BaseModel):
             return [cm.normalize_hex(x) for x in v]
         except cm.ColorError as exc:
             raise ValueError(str(exc))
+
+
+class AuditCreate(BaseModel):
+    url: HttpUrl = Field(..., examples=["https://lpnu.ua"])
+    project_id: int | None = Field(None, description="Прив'язати аудит до проєкту (необов'язково)")
 
 
 class KeyCreate(BaseModel):

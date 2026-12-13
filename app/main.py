@@ -1,9 +1,9 @@
 """Точка входу застосунку FastAPI.
 
-Етап 6: службові ендпоінти, автентифікація за ключем API, проєкти
+Етап 7: службові ендпоінти, автентифікація за ключем API, проєкти
 і колірні токени, інструменти для кольору і шрифтів, зовнішні джерела
-(The Color API, Colormind, Google Fonts). Аудит доступності, ліміти
-і журнал запитів додаються в наступних комітах.
+(The Color API, Colormind, Google Fonts) і аудит доступності вебсторінок
+власним парсером. Ліміти і журнал запитів додаються в наступному коміті.
 
 Запуск локально:   uvicorn app.main:app --reload
 """
@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from . import __version__
 from .config import settings
 from .db import init_db
-from .routers import account, admin, projects, service, tools
+from .routers import account, admin, audits, projects, service, tools
 from .version import get_git_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -54,6 +54,7 @@ TAGS = [
     {"name": "Службові", "description": "Інформація про сам сервіс. Публічні, без ключа."},
     {"name": "Проєкти і токени", "description": "Дизайн-системи, колірні токени, матриця контрастів, експорт."},
     {"name": "Інструменти", "description": "Контраст WCAG, відтінки, опис кольору, палітри (Colormind), шрифти (Google Fonts)."},
+    {"name": "Аудит доступності", "description": "Перевірка вебсторінки власним парсером за правилами WCAG."},
     {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
     {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
 ]
@@ -69,5 +70,6 @@ app = FastAPI(
 app.include_router(service.router)
 app.include_router(projects.router)
 app.include_router(tools.router)
+app.include_router(audits.router)
 app.include_router(account.router)
 app.include_router(admin.router)
