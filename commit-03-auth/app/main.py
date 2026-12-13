@@ -1,0 +1,65 @@
+"""Точка входу застосунку FastAPI.
+
+Етап 3: службові ендпоінти + автентифікація за ключем API
+(/me і керування ключами /admin/keys). Проєкти, інструменти,
+аудит, ліміти і журнал запитів додаються в наступних комітах.
+
+Запуск локально:   uvicorn app.main:app --reload
+"""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from . import __version__
+from .config import settings
+from .db import init_db
+from .routers import account, admin, service
+from .version import get_git_info
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("designcheck")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # --- старт: створюємо таблиці і запам'ятовуємо git-версію ---
+    init_db()
+    git = get_git_info()
+    log.info("Старт %s v%s (commit %s)", settings.APP_NAME, __version__, git["commit_short"])
+    yield
+    # --- зупинка ---
+    log.info("Зупинка %s", settings.APP_NAME)
+
+
+DESCRIPTION = """
+**DesignCheck API** — сервіс для дизайнерів інтерфейсів: зберігає дизайн-токени (кольори, шрифти),
+перевіряє контраст за WCAG 2.2, генерує відтінки й палітри, підбирає шрифтові пари
+і проводить автоматичний аудит доступності вебсторінок.
+
+### Автентифікація
+Усі основні ендпоінти потребують заголовка **`X-API-Key`**. Без ключа або з неправильним ключем — `401`.
+Натисніть **Authorize** угорі праворуч і вставте свій ключ, щоб тестувати запити просто тут.
+
+### Службові ендпоінти
+`/`, `/version`, `/health`, `/endpoints`, `/docs` — публічні, працюють без ключа.
+"""
+
+TAGS = [
+    {"name": "Службові", "description": "Інформація про сам сервіс. Публічні, без ключа."},
+    {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
+    {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
+]
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=__version__,
+    description=DESCRIPTION,
+    openapi_tags=TAGS,
+    lifespan=lifespan,
+)
+
+app.include_router(service.router)
+app.include_router(account.router)
+app.include_router(admin.router)

@@ -1,8 +1,8 @@
 """Точка входу застосунку FastAPI.
 
-Етап 2: каркас сервісу. Поки що підключено лише службові ендпоінти
-(/, /version, /health, /endpoints, /docs). Основні ендпоінти, ключі,
-ліміти і журнал запитів додаються в наступних комітах.
+Етап 3: службові ендпоінти + автентифікація за ключем API
+(/me і керування ключами /admin/keys). Проєкти, інструменти,
+аудит, ліміти і журнал запитів додаються в наступних комітах.
 
 Запуск локально:   uvicorn app.main:app --reload
 """
@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from . import __version__
 from .config import settings
 from .db import init_db
-from .routers import service
+from .routers import account, admin, service
 from .version import get_git_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -38,12 +38,18 @@ DESCRIPTION = """
 перевіряє контраст за WCAG 2.2, генерує відтінки й палітри, підбирає шрифтові пари
 і проводить автоматичний аудит доступності вебсторінок.
 
+### Автентифікація
+Усі основні ендпоінти потребують заголовка **`X-API-Key`**. Без ключа або з неправильним ключем — `401`.
+Натисніть **Authorize** угорі праворуч і вставте свій ключ, щоб тестувати запити просто тут.
+
 ### Службові ендпоінти
 `/`, `/version`, `/health`, `/endpoints`, `/docs` — публічні, працюють без ключа.
 """
 
 TAGS = [
     {"name": "Службові", "description": "Інформація про сам сервіс. Публічні, без ключа."},
+    {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
+    {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
 ]
 
 app = FastAPI(
@@ -55,3 +61,5 @@ app = FastAPI(
 )
 
 app.include_router(service.router)
+app.include_router(account.router)
+app.include_router(admin.router)
