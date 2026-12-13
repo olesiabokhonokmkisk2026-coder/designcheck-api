@@ -1,8 +1,9 @@
 """Точка входу застосунку FastAPI.
 
-Етап 3: службові ендпоінти + автентифікація за ключем API
-(/me і керування ключами /admin/keys). Проєкти, інструменти,
-аудит, ліміти і журнал запитів додаються в наступних комітах.
+Етап 4: службові ендпоінти, автентифікація за ключем API,
+проєкти (дизайн-системи) і колірні токени з матрицею контрастів WCAG
+та експортом. Інструменти, зовнішні джерела, аудит, ліміти і журнал
+запитів додаються в наступних комітах.
 
 Запуск локально:   uvicorn app.main:app --reload
 """
@@ -15,7 +16,7 @@ from fastapi import FastAPI
 from . import __version__
 from .config import settings
 from .db import init_db
-from .routers import account, admin, service
+from .routers import account, admin, projects, service
 from .version import get_git_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -48,6 +49,7 @@ DESCRIPTION = """
 
 TAGS = [
     {"name": "Службові", "description": "Інформація про сам сервіс. Публічні, без ключа."},
+    {"name": "Проєкти і токени", "description": "Дизайн-системи, колірні токени, матриця контрастів, експорт."},
     {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
     {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
 ]
@@ -61,5 +63,6 @@ app = FastAPI(
 )
 
 app.include_router(service.router)
+app.include_router(projects.router)
 app.include_router(account.router)
 app.include_router(admin.router)
