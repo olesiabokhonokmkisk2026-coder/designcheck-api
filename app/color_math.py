@@ -108,10 +108,24 @@ SHADE_STEPS = {
 }
 
 
-def shades(base_hex: str) -> list[dict]:
+def _shade_plan(count: int | None) -> list[tuple[int, str | None, float]]:
+    """Кроки шкали: (номер, з чим змішувати, частка). За замовчуванням 11 кроків 50–950.
+    Для іншої кількості — рівномірні кроки від найсвітлішого (92 % білого)
+    до найтемнішого (75 % чорного) з базовим кольором посередині; номери 1…count."""
+    if count is None or count == len(SHADE_STEPS):
+        return [(step, target, weight) for step, (target, weight) in SHADE_STEPS.items()]
+    lights = (count - 1) // 2
+    darks = count - 1 - lights
+    plan = [("white", 0.92 * (lights - i) / lights) for i in range(lights)]
+    plan.append((None, 0.0))
+    plan += [("black", 0.75 * (i + 1) / darks) for i in range(darks)]
+    return [(i + 1, target, weight) for i, (target, weight) in enumerate(plan)]
+
+
+def shades(base_hex: str, count: int | None = None) -> list[dict]:
     base = hex_to_rgb(base_hex)
     result = []
-    for step, (target, weight) in SHADE_STEPS.items():
+    for step, target, weight in _shade_plan(count):
         if target is None:
             rgb = base
         else:
@@ -173,3 +187,31 @@ def harmony_palette(base_hex: str, mode: str = "analogous", count: int = 5) -> l
         if c not in result:
             result.append(c)
     return result[:count]
+
+
+# ---------------------------------------------------------------- порушення кольоросприйняття
+# Симуляція за моделлю Machado, Oliveira, Fernandes (2009), найсильніший ступінь
+# порушення. Матриці застосовуються до лінійних (не гамма-кодованих) значень RGB.
+CVD_MATRICES = {
+    "protanopia": ((0.152286, 1.052583, -0.204868), (0.114503, 0.786281, 0.099216), (-0.003882, -0.048116, 1.051998)),
+    "deuteranopia": ((0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413), (-0.011820, 0.042940, 0.968881)),
+    "tritanopia": ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602), (0.004733, 0.691367, 0.303900)),
+}
+CVD_TYPES = ("protanopia", "deuteranopia", "tritanopia", "achromatopsia")
+
+
+def _gamma(c: float) -> int:
+    c = min(1.0, max(0.0, c))
+    v = c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    return round(v * 255)
+
+
+def simulate_cvd(hex_value: str, kind: str) -> str:
+    """Як колір бачить людина з певним типом порушення кольоросприйняття."""
+    r, g, b = (_linear(c) for c in hex_to_rgb(hex_value))
+    if kind == "achromatopsia":   # повна колірна сліпота: лишається тільки яскравість
+        y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return rgb_to_hex((_gamma(y),) * 3)
+    m = CVD_MATRICES[kind]
+    out = tuple(_gamma(row[0] * r + row[1] * g + row[2] * b) for row in m)
+    return rgb_to_hex(out)

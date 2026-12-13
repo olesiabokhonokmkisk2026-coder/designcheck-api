@@ -195,6 +195,19 @@ def test_audit_endpoint(client, user_key, monkeypatch):
     assert client.delete(f"/audits/{aid}", headers=h(user_key)).status_code == 204
 
 
+def test_audit_rejects_error_pages(client, user_key, monkeypatch):
+    # напр. Cloudflare віддає 403 і сторінку «Just a moment...» замість сайту
+    async def fake_fetch(url):
+        page = "<html><head><title>Just a moment...</title></head><body></body></html>"
+        return {"final_url": url, "status": 403, "html": page, "bytes": len(page)}
+
+    monkeypatch.setattr("app.routers.audits.fetch_html", fake_fetch)
+    before = len(client.get("/audits", headers=h(user_key)).json())
+    r = client.post("/audits", json={"url": "https://example.com"}, headers=h(user_key))
+    assert r.status_code == 502 and "403" in r.json()["detail"]
+    assert len(client.get("/audits", headers=h(user_key)).json()) == before
+
+
 @pytest.mark.parametrize("url", ["http://127.0.0.1/", "http://localhost:8000/admin", "http://10.0.0.5/",
                                  "ftp://example.com/", "http://169.254.169.254/latest/meta-data/"])
 def test_audit_blocks_ssrf(url):
@@ -214,3 +227,63 @@ def test_requests_are_logged(client, user_key, admin_key):
     client.get("/stats", headers=h(user_key))
     logs = client.get("/admin/logs", params={"path": "/stats"}, headers=h(admin_key)).json()
     assert logs and logs[0]["key_prefix"] == user_key[:10]
+
+
+# ---------------------------------------------------------------- нові можливості
+
+def test_project_duplicate_sort_and_scss(client, user_key):
+    pid = client.post("/projects", json={"name": "Альфа", "heading_font": "Lora"}, headers=h(user_key)).json()["id"]
+    client.post(f"/projects/{pid}/colors", json={"token": "primary", "hex": "#2563EB", "role": "brand"}, headers=h(user_key))
+    r = client.post(f"/projects/{pid}/duplicate", headers=h(user_key))
+    assert r.status_code == 201
+    copy = r.json()
+    assert copy["name"] == "Альфа (копія)" and copy["colors_count"] == 1 and copy["heading_font"] == "Lora"
+    names = [p["name"] for p in client.get("/projects?sort=name&limit=100", headers=h(user_key)).json()["items"]]
+    assert names == sorted(names, key=str.lower)
+    found = client.get("/projects?q=а", headers=h(user_key)).json()["items"]
+    assert any(p["id"] == copy["id"] for p in found)
+    scss = client.get(f"/projects/{pid}/export?format=scss", headers=h(user_key)).text
+    assert "$color-primary: #2563EB;" in scss and '$font-heading: "Lora"' in scss
+
+
+def test_duplicate_foreign_project_404(client, user_key, other_key):
+    pid = client.post("/projects", json={"name": "Чужий"}, headers=h(other_key)).json()["id"]
+    assert client.post(f"/projects/{pid}/duplicate", headers=h(user_key)).status_code == 404
+
+
+def test_shades_custom_count(client, user_key):
+    data = client.get("/tools/colors/2563EB/shades?count=7", headers=h(user_key)).json()
+    assert data["count"] == 7 and len(data["shades"]) == 7
+    assert data["shades"][3]["hex"] == "#2563EB"          # базовий колір посередині
+    lum = [cm.relative_luminance(cm.hex_to_rgb(s["hex"])) for s in data["shades"]]
+    assert lum == sorted(lum, reverse=True)                # від світлого до темного
+    assert client.get("/tools/colors/2563EB/shades?count=30", headers=h(user_key)).status_code == 422
+
+
+def test_palette_locked_positions_local(client, user_key):
+    locked = ["#111827", None, "#2563EB", None, None]
+    data = client.post("/tools/palette", json={"locked": locked}, headers=h(user_key)).json()
+    hexes = [c["hex"] for c in data["colors"]]
+    assert data["source"] == "local" and len(hexes) == 5
+    assert hexes[0] == "#111827" and hexes[2] == "#2563EB"
+    assert len(set(hexes)) == 5
+
+
+def test_colorblind_simulation(client, user_key):
+    data = client.post("/tools/colorblind", json={"colors": ["#000000", "#FFFFFF", "#DC2626"]}, headers=h(user_key)).json()
+    types = {s["type"]: s["colors"] for s in data["simulations"]}
+    assert set(types) == {"protanopia", "deuteranopia", "tritanopia", "achromatopsia"}
+    for colors in types.values():
+        assert colors[0] == "#000000" and colors[1] == "#FFFFFF"   # чорне і біле не змінюються
+    gray = types["achromatopsia"][2]
+    assert gray[1:3] == gray[3:5] == gray[5:7]                       # лише відтінок сірого
+    assert types["protanopia"][2] != "#DC2626"
+
+
+def test_focus_outline_rule():
+    page = ('<html lang="uk"><head><title>t</title><style>a:focus{outline:none} '
+            'button:focus-visible{outline:0;box-shadow:0 0 0 3px red}</style></head>'
+            '<body><main><h1>x</h1><a href="/">Головна</a></main></body></html>')
+    issues = {i["rule"]: i for i in run_audit(page)["issues"]}
+    assert "focus-outline" in issues and issues["focus-outline"]["count"] == 1
+    assert issues["focus-outline"]["wcag_url"].endswith("focus-visible.html")

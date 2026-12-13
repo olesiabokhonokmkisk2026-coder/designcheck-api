@@ -66,9 +66,38 @@ class PaletteRequest(BaseModel):
     mode: Literal["complementary", "analogous", "triadic", "split-complementary", "tetradic"] = Field(
         "analogous", description="Гармонія для локального генератора (якщо Colormind недоступний)")
 
+    locked: list[str | None] | None = Field(
+        None, min_length=5, max_length=5,
+        description="5 позицій палітри: HEX — закріпити колір на цьому місці, null — згенерувати. "
+                    "Якщо задано, поле seed ігнорується.",
+        examples=[["#2563EB", None, None, "#111827", None]])
+
     @field_validator("seed")
     @classmethod
     def _seed(cls, v):
+        try:
+            return [cm.normalize_hex(x) for x in v]
+        except cm.ColorError as exc:
+            raise ValueError(str(exc))
+
+    @field_validator("locked")
+    @classmethod
+    def _locked(cls, v):
+        if v is None:
+            return v
+        try:
+            return [cm.normalize_hex(x) if x else None for x in v]
+        except cm.ColorError as exc:
+            raise ValueError(str(exc))
+
+
+class ColorblindRequest(BaseModel):
+    colors: list[str] = Field(..., min_length=1, max_length=12, examples=[["#2563EB", "#16A34A", "#DC2626"]],
+                              description="До 12 кольорів HEX")
+
+    @field_validator("colors")
+    @classmethod
+    def _colors(cls, v):
         try:
             return [cm.normalize_hex(x) for x in v]
         except cm.ColorError as exc:

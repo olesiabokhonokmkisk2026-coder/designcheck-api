@@ -17,6 +17,7 @@
 
 import json
 import logging
+import random
 
 import httpx
 
@@ -78,12 +79,19 @@ async def color_name(hex_value: str) -> tuple[dict | None, str]:
 
 # ---------------------------------------------------------------- Colormind
 
-async def generate_palette(seed: list[str], model: str = "ui", mode: str = "analogous") -> tuple[list[str], str]:
-    """Палітра з 5 кольорів. Повертає (кольори, джерело)."""
-    seed = [cm.normalize_hex(s) for s in seed][:5]
+async def generate_palette(seed: list[str], model: str = "ui", mode: str = "analogous",
+                           locked: list[str | None] | None = None) -> tuple[list[str], str]:
+    """Палітра з 5 кольорів. Повертає (кольори, джерело).
+
+    seed — кольори, які треба зберегти (стають на перші місця);
+    locked — точні позиції: HEX на своєму місці або None (згенерувати)."""
+    if locked is None:
+        seed = [cm.normalize_hex(s) for s in seed][:5]
+        locked = seed + [None] * (5 - len(seed))
+    locked = [cm.normalize_hex(c) if c else None for c in locked]
     if settings.EXTERNAL_ENABLED:
         # Colormind приймає 5 «слотів»: [r,g,b] — закріплений колір, "N" — вільний
-        slots: list = [list(cm.hex_to_rgb(s)) for s in seed] + ["N"] * (5 - len(seed))
+        slots: list = [list(cm.hex_to_rgb(c)) if c else "N" for c in locked]
         try:
             async with _client() as client:
                 resp = await client.post(settings.COLORMIND_URL, json={"model": model, "input": slots})
@@ -91,8 +99,19 @@ async def generate_palette(seed: list[str], model: str = "ui", mode: str = "anal
                 result = resp.json()["result"]
             colors = [cm.rgb_to_hex(tuple(c)) for c in result]
             if len(colors) == 5:
-                return colors, "colormind"
+                # закріплені кольори повертаємо точно такими, як їх передали
+                return [lc or c for lc, c in zip(locked, colors)], "colormind"
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             log.warning("Colormind недоступний: %s", exc)
-    base = seed[0] if seed else "#3B82F6"
-    return cm.harmony_palette(base, mode=mode, count=5), "local"
+    fixed = [c for c in locked if c]
+    base = fixed[0] if fixed else cm.rgb_to_hex(cm.hsl_to_rgb(random.randint(0, 359), 70, 50))
+    generated = [_jitter(c) for c in cm.harmony_palette(base, mode=mode, count=10) if c not in fixed]
+    it = iter(generated)
+    return [c or next(it) for c in locked], "local"
+
+
+def _jitter(hex_value: str) -> str:
+    """Невелике випадкове зміщення відтінку і світлоти: повторна генерація дає
+    інші кольори, але структура палітри (темний для тексту, світлий для фону) зберігається."""
+    h, s, l = cm.rgb_to_hsl(cm.hex_to_rgb(hex_value))
+    return cm.rgb_to_hex(cm.hsl_to_rgb(h + random.randint(-14, 14), s, min(97, max(6, l + random.randint(-6, 6)))))

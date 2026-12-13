@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from .. import color_math as cm
 from ..external import fonts as fonts_source
 from ..external.colors import color_name, generate_palette
-from ..schemas import PaletteRequest
+from ..schemas import ColorblindRequest, PaletteRequest
 from ..security import require_api_key
 
 router = APIRouter(tags=["Інструменти"])
@@ -50,20 +50,45 @@ async def color_info(hex: str = HexPath, _key: dict = Depends(require_api_key)):
             "name_source": source}
 
 
-@router.get("/tools/colors/{hex}/shades", summary="Шкала відтінків 50–950 з контрастом на білому і чорному")
-def color_shades(hex: str = HexPath, _key: dict = Depends(require_api_key)):
+@router.get("/tools/colors/{hex}/shades", summary="Шкала відтінків (типово 50–950) з контрастом на білому і чорному")
+def color_shades(
+    hex: str = HexPath,
+    count: int | None = Query(None, ge=5, le=15, description="Кількість відтінків; без параметра — 11 кроків 50–950"),
+    _key: dict = Depends(require_api_key),
+):
     h = _hex(hex)
-    return {"base": h, "shades": cm.shades(h)}
+    return {"base": h, "count": count or len(cm.SHADE_STEPS), "shades": cm.shades(h, count)}
 
 
 @router.post("/tools/palette", summary="Згенерувати палітру з 5 кольорів (Colormind; локальний запасний генератор)")
 async def palette(body: PaletteRequest, _key: dict = Depends(require_api_key)):
-    colors, source = await generate_palette(body.seed, model=body.model, mode=body.mode)
+    colors, source = await generate_palette(body.seed, model=body.model, mode=body.mode, locked=body.locked)
     return {
         "source": source,
         "seed": body.seed,
+        "locked": body.locked,
         "colors": [{"hex": c, "text_color": cm.best_text_color(cm.hex_to_rgb(c)),
                     "contrast_on_white": round(cm.contrast_ratio(cm.hex_to_rgb(c), cm.WHITE), 2)} for c in colors],
+    }
+
+
+CVD_NAMES = {
+    "protanopia": "Протанопія: не розрізняє червоний (≈1 % чоловіків)",
+    "deuteranopia": "Дейтеранопія: не розрізняє зелений (≈1 % чоловіків, найпоширеніша)",
+    "tritanopia": "Тританопія: не розрізняє синій і жовтий (рідко)",
+    "achromatopsia": "Ахроматопсія: бачить лише відтінки сірого (дуже рідко)",
+}
+
+
+@router.post("/tools/colorblind", summary="Як бачать кольори люди з порушенням кольоросприйняття")
+def colorblind(body: ColorblindRequest, _key: dict = Depends(require_api_key)):
+    """Симуляція за моделлю Machado et al. (2009) для повного ступеня порушення."""
+    return {
+        "original": body.colors,
+        "simulations": [
+            {"type": t, "description": CVD_NAMES[t], "colors": [cm.simulate_cvd(c, t) for c in body.colors]}
+            for t in cm.CVD_TYPES
+        ],
     }
 
 

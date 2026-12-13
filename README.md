@@ -59,40 +59,42 @@ curl -H "X-API-Key: sk_..." https://api.olesia-bokhonok.politechlinux.webunivers
 | GET | `/endpoints` | Карта всіх ендпоінтів (генерується з OpenAPI) |
 | GET | `/docs`, `/redoc`, `/openapi.json` | Swagger UI / ReDoc / специфікація OpenAPI |
 
-### Основні (потрібен `X-API-Key`) — 30 ендпоінтів
+### Основні (потрібен `X-API-Key`) — 32 ендпоінти
 
 | # | Метод | Шлях | Опис |
 |---|---|---|---|
-| 1 | GET | `/projects` | Мої проєкти (дизайн-системи), пошук, пагінація |
+| 1 | GET | `/projects` | Мої проєкти: пошук `q`, сортування `sort` (updated, created, name), пагінація |
 | 2 | POST | `/projects` | Створити проєкт (назва, опис, шрифти) |
 | 3 | GET | `/projects/{id}` | Проєкт з усіма кольорами |
 | 4 | PATCH | `/projects/{id}` | Змінити проєкт |
 | 5 | DELETE | `/projects/{id}` | Видалити проєкт разом з кольорами |
-| 6 | GET | `/projects/{id}/colors` | Колірні токени проєкту |
-| 7 | POST | `/projects/{id}/colors` | Додати колір (назва — з The Color API) |
-| 8 | PATCH | `/colors/{id}` | Змінити колір |
-| 9 | DELETE | `/colors/{id}` | Видалити колір |
-| 10 | GET | `/projects/{id}/contrast` | Матриця контрастів «текст на фоні» за WCAG |
-| 11 | GET | `/projects/{id}/export` | Експорт токенів: `css`, `json` (W3C Design Tokens), `tailwind` |
-| 12 | GET | `/tools/contrast?fg=&bg=` | Контраст двох кольорів, рівні AA/AAA, підказка кольору |
-| 13 | GET | `/tools/colors/{hex}` | Опис кольору: RGB, HSL, яскравість, назва |
-| 14 | GET | `/tools/colors/{hex}/shades` | Шкала відтінків 50–950 з контрастом |
-| 15 | POST | `/tools/palette` | Палітра з 5 кольорів (Colormind; локальний запасний генератор) |
-| 16 | GET | `/fonts` | Каталог шрифтів з фільтрами (кирилиця, категорія) |
-| 17 | GET | `/fonts/pairs?heading=` | Шрифт для тексту до шрифту заголовків |
-| 18 | POST | `/audits` | Аудит доступності сторінки за адресою |
-| 19 | GET | `/audits` | Історія аудитів |
-| 20 | GET | `/audits/{id}` | Повний звіт аудиту |
-| 21 | DELETE | `/audits/{id}` | Видалити аудит |
-| 22 | GET | `/me` | Інформація про свій ключ і залишок ліміту |
-| 23 | GET | `/me/logs` | Журнал власних запитів |
-| 24 | GET | `/stats` | Статистика: проєкти, кольори, середня оцінка аудитів |
-| 25 | GET | `/admin/keys` | Список ключів *(admin)* |
-| 26 | POST | `/admin/keys` | Створити ключ *(admin)* |
-| 27 | PATCH | `/admin/keys/{id}` | Заблокувати / змінити ліміт *(admin)* |
-| 28 | DELETE | `/admin/keys/{id}` | Видалити ключ *(admin)* |
-| 29 | GET | `/admin/logs` | Журнал усіх запитів: хто, коли, куди *(admin)* |
-| 30 | POST | `/admin/ratelimit/reset` | Скинути лічильники ліміту *(admin)* |
+| 6 | POST | `/projects/{id}/duplicate` | Дублювати проєкт разом з кольорами |
+| 7 | GET | `/projects/{id}/colors` | Колірні токени проєкту |
+| 8 | POST | `/projects/{id}/colors` | Додати колір (назва — з The Color API) |
+| 9 | PATCH | `/colors/{id}` | Змінити колір |
+| 10 | DELETE | `/colors/{id}` | Видалити колір |
+| 11 | GET | `/projects/{id}/contrast` | Матриця контрастів «текст на фоні» за WCAG |
+| 12 | GET | `/projects/{id}/export` | Експорт токенів: `css`, `scss`, `json` (W3C Design Tokens), `tailwind` |
+| 13 | GET | `/tools/contrast?fg=&bg=` | Контраст двох кольорів, рівні AA/AAA, підказка кольору |
+| 14 | GET | `/tools/colors/{hex}` | Опис кольору: RGB, HSL, яскравість, назва |
+| 15 | GET | `/tools/colors/{hex}/shades` | Шкала відтінків (типово 50–950, `count` від 5 до 15) з контрастом |
+| 16 | POST | `/tools/palette` | Палітра з 5 кольорів, закріплені позиції `locked` (Colormind; локальний запасний генератор) |
+| 17 | POST | `/tools/colorblind` | Симуляція порушень кольоросприйняття: протанопія, дейтеранопія, тританопія, ахроматопсія |
+| 18 | GET | `/fonts` | Каталог шрифтів з фільтрами (кирилиця, категорія) |
+| 19 | GET | `/fonts/pairs?heading=` | Шрифт для тексту до шрифту заголовків |
+| 20 | POST | `/audits` | Аудит доступності сторінки за адресою (14 автоматичних правил) |
+| 21 | GET | `/audits` | Історія аудитів |
+| 22 | GET | `/audits/{id}` | Повний звіт аудиту з поясненнями |
+| 23 | DELETE | `/audits/{id}` | Видалити аудит |
+| 24 | GET | `/me` | Інформація про свій ключ і залишок ліміту |
+| 25 | GET | `/me/logs` | Журнал власних запитів |
+| 26 | GET | `/stats` | Статистика: проєкти, кольори, середня оцінка аудитів |
+| 27 | GET | `/admin/keys` | Список ключів *(admin)* |
+| 28 | POST | `/admin/keys` | Створити ключ *(admin)* |
+| 29 | PATCH | `/admin/keys/{id}` | Заблокувати / змінити ліміт *(admin)* |
+| 30 | DELETE | `/admin/keys/{id}` | Видалити ключ *(admin)* |
+| 31 | GET | `/admin/logs` | Журнал усіх запитів: хто, коли, куди *(admin)* |
+| 32 | POST | `/admin/ratelimit/reset` | Скинути лічильники ліміту *(admin)* |
 
 ## Зовнішні джерела даних
 

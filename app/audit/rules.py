@@ -11,6 +11,7 @@
 пояснення критерію WCAG на сайті W3C.
 """
 
+import re
 from collections import Counter
 
 from bs4 import BeautifulSoup, Tag
@@ -152,6 +153,30 @@ def rule_positive_tabindex(soup):
     return result
 
 
+OUTLINE_OFF = re.compile(r"outline\s*:\s*(none|0)(?![\d.])", re.I)
+CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+FOCUS_REPLACEMENT = re.compile(r"(box-shadow|border(-color)?|text-decoration|background)\s*:", re.I)
+INTERACTIVE_SELECTOR = re.compile(r"(:focus|^\s*\*\s*$|\b(a|button|input|select|textarea)\b)", re.I)
+
+
+def rule_focus_outline(soup):
+    """Прибраний контур фокусу у вбудованих стилях сторінки.
+
+    Перевіряються лише <style> і атрибути style в самому HTML; зовнішні файли CSS
+    не завантажуються, тому відсутність помилки не гарантує видимого фокусу."""
+    problems = []
+    for style in soup.find_all("style"):
+        css = re.sub(r"/\*.*?\*/", "", style.get_text(), flags=re.S)
+        for selector, body in CSS_RULE.findall(css):
+            if OUTLINE_OFF.search(body) and INTERACTIVE_SELECTOR.search(selector) \
+                    and ":focus-visible" not in selector and not FOCUS_REPLACEMENT.search(body):
+                problems.append(" ".join(f"{selector.strip()} {{ {body.strip()} }}".split())[:140])
+    for el in soup.find_all(["a", "button", "input", "select", "textarea"], style=True):
+        if OUTLINE_OFF.search(el["style"]):
+            problems.append(_snippet(el))
+    return problems
+
+
 def rule_main_landmark(soup):
     return [] if soup.find("main") or soup.find(attrs={"role": "main"}) else ["немає <main> або role=\"main\""]
 
@@ -249,6 +274,13 @@ RULES = [
          who="Людям, які користуються лише клавіатурою: фокус «скаче» сторінкою, і вони губляться.",
          fix="Використовуйте tabindex=\"0\" (звичайний порядок) або tabindex=\"-1\" (не переходити клавішею).",
          before='<input tabindex="3">', after='<input>', wcag_page="focus-order"),
+    dict(id="focus-outline", fn=rule_focus_outline, severity="serious", wcag="2.4.7",
+         title="Прибрано контур фокусу",
+         problem="У стилях сторінки для посилань, кнопок чи полів прибрано рамку фокусу (outline: none) і нічим її не замінено. Коли людина переходить клавішею Tab, не видно, де вона зараз.",
+         who="Людям, які користуються лише клавіатурою: без видимого фокусу вони не знають, яку кнопку натиснуть.",
+         fix="Не прибирайте outline або замініть його іншим помітним виділенням лише для клавіатури через :focus-visible.",
+         before="button:focus { outline: none; }",
+         after="button:focus-visible { outline: 3px solid #C8195F; outline-offset: 2px; }", wcag_page="focus-visible"),
     dict(id="main-landmark", fn=rule_main_landmark, severity="minor", wcag="1.3.1 / 2.4.1",
          title="Немає позначки основного вмісту <main>",
          problem="Головна частина сторінки не позначена тегом <main>.",
@@ -281,10 +313,11 @@ def describe_issue(issue: dict) -> dict:
 
 def run_audit(html: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
-    issues, score = [], 100
+    issues, passed, score = [], [], 100
     for rule in RULES:
         found = rule["fn"](soup)
         if not found:
+            passed.append({"rule": rule["id"], "title": rule["title"], "wcag": rule["wcag"]})
             continue
         # штраф росте з кількістю порушень, але не більше ніж удвічі
         penalty = SEVERITY_PENALTY[rule["severity"]] * (2 if len(found) >= 5 else 1)
@@ -308,6 +341,7 @@ def run_audit(html: str) -> dict:
         "buttons": len(soup.find_all("button")),
         "rules_checked": len(RULES),
         "rules_failed": len(issues),
+        "passed_rules": passed,
     }
     return {
         "score": max(0, score),

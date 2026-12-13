@@ -25,6 +25,8 @@ BG_ROLES = {"background", "surface"}
 # Мінімальний контраст за роллю: текст — 4.5:1 (SC 1.4.3),
 # рамки полів і елементи інтерфейсу — 3:1 (SC 1.4.11)
 REQUIRED_RATIO = {"border": 3.0}
+# сортування списку проєктів (значення беруться лише з цього словника, не з запиту)
+ORDER_BY = {"updated": "updated_at DESC", "created": "created_at DESC", "name": "ulower(name) ASC"}
 
 
 # ---------------------------------------------------------------- допоміжні
@@ -52,14 +54,18 @@ def _owned_color(db, color_id: int, key: dict) -> dict:
 def _project_out(db, project: dict) -> dict:
     count = db.execute("SELECT COUNT(*) FROM colors WHERE project_id = ?", (project["id"],)).fetchone()[0]
     audits = db.execute("SELECT COUNT(*) FROM audits WHERE project_id = ?", (project["id"],)).fetchone()[0]
-    return {**project, "colors_count": count, "audits_count": audits}
+    # перші 8 кольорів — для мініатюри палітри в списку проєктів
+    palette = [r[0] for r in db.execute(
+        "SELECT hex FROM colors WHERE project_id = ? ORDER BY id LIMIT 8", (project["id"],)).fetchall()]
+    return {**project, "colors_count": count, "audits_count": audits, "palette": palette}
 
 
 # ---------------------------------------------------------------- проєкти
 
 @router.get("/projects", summary="Мої проєкти (дизайн-системи)")
 def list_projects(
-    q: str | None = Query(None, min_length=2, description="Пошук у назві"),
+    q: str | None = Query(None, min_length=1, description="Пошук у назві"),
+    sort: Literal["updated", "created", "name"] = Query("updated", description="Сортування: зміна, створення, назва"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     key: dict = Depends(require_api_key),
@@ -75,7 +81,7 @@ def list_projects(
     with get_db() as db:
         total = db.execute(f"SELECT COUNT(*) FROM projects{where_sql}", params).fetchone()[0]
         rows = db.execute(
-            f"SELECT * FROM projects{where_sql} ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+            f"SELECT * FROM projects{where_sql} ORDER BY {ORDER_BY[sort]} LIMIT ? OFFSET ?",
             params + [limit, offset],
         ).fetchall()
         items = [_project_out(db, dict(r)) for r in rows]
@@ -101,6 +107,29 @@ def get_project(project_id: int, key: dict = Depends(require_api_key)):
     with get_db() as db:
         project = _project_out(db, _owned_project(db, project_id, key))
         project["colors"] = _colors(db, project_id)
+    return project
+
+
+@router.post("/projects/{project_id}/duplicate", status_code=status.HTTP_201_CREATED,
+             summary="Дублювати проєкт разом з кольорами")
+def duplicate_project(project_id: int, response: Response, key: dict = Depends(require_api_key)):
+    ts = now_iso()
+    with get_db() as db:
+        src = _owned_project(db, project_id, key)
+        name = (src["name"] + " (копія)")[:80]
+        cur = db.execute(
+            "INSERT INTO projects (name, description, heading_font, body_font, created_by, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (name, src["description"], src["heading_font"], src["body_font"], key["id"], ts, ts),
+        )
+        new_id = cur.lastrowid
+        db.execute(
+            "INSERT INTO colors (project_id, token, hex, role, color_name, created_at, updated_at) "
+            "SELECT ?, token, hex, role, color_name, ?, ? FROM colors WHERE project_id = ? ORDER BY id",
+            (new_id, ts, ts, project_id),
+        )
+        project = _project_out(db, _owned_project(db, new_id, key))
+    response.headers["Location"] = f"/projects/{new_id}"
     return project
 
 
@@ -230,10 +259,10 @@ def contrast_matrix(
     }
 
 
-@router.get("/projects/{project_id}/export", summary="Експорт токенів: CSS-змінні, JSON (W3C) або Tailwind")
+@router.get("/projects/{project_id}/export", summary="Експорт токенів: CSS-змінні, SCSS, JSON (W3C) або Tailwind")
 def export_tokens(
     project_id: int,
-    format: Literal["css", "json", "tailwind"] = "css",
+    format: Literal["css", "scss", "json", "tailwind"] = "css",
     shades_for: Literal["none", "brand", "all"] = Query("none", description="Додати шкалу відтінків 50–950"),
     key: dict = Depends(require_api_key),
 ):
@@ -257,6 +286,15 @@ def export_tokens(
             lines.append(f"  --font-body: \"{project['body_font']}\", sans-serif;")
         lines.append("}")
         return PlainTextResponse("\n".join(lines) + "\n", media_type="text/css")
+
+    if format == "scss":
+        lines = [f"// {project['name']} — DesignCheck API"]
+        lines += [f"$color-{name}: {value};" for name, value in tokens.items()]
+        if project["heading_font"]:
+            lines.append(f"$font-heading: \"{project['heading_font']}\", sans-serif;")
+        if project["body_font"]:
+            lines.append(f"$font-body: \"{project['body_font']}\", sans-serif;")
+        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/x-scss")
 
     if format == "json":
         # Формат W3C Design Tokens: його читають Figma-плагіни (Tokens Studio) і Style Dictionary
