@@ -1,0 +1,31 @@
+# /etc/systemd/system/designcheck-api.service
+#
+# systemd запускає застосунок як службу: стартує після перезавантаження
+# сервера і автоматично перезапускає його, якщо процес упав.
+
+[Unit]
+Description=DesignCheck API (FastAPI + Uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=olesia
+Group=olesia
+WorkingDirectory=/opt/designcheck-api
+EnvironmentFile=/opt/designcheck-api/.env
+# Слухаємо лише 127.0.0.1 — ззовні застосунок доступний тільки через Nginx.
+# Один воркер, бо лічильники rate limit зберігаються в пам'яті процесу.
+ExecStart=/opt/designcheck-api/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 --workers 1 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=3
+
+# Додаткова ізоляція процесу
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
