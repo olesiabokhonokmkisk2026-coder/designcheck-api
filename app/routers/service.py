@@ -6,9 +6,6 @@
   GET /health     — чи живий сервіс і його залежності
   GET /endpoints  — динамічна карта всіх ендпоінтів
   GET /docs, /redoc, /openapi.json — документація Swagger / OpenAPI (вбудована у FastAPI)
-
-Етап 5: /health показує базу даних і стан кольорових зовнішніх джерел.
-Каталог шрифтів (Google Fonts) додається в наступному коміті.
 """
 
 from fastapi import APIRouter, Request
@@ -16,6 +13,7 @@ from starlette.responses import JSONResponse
 
 from ..config import settings
 from ..db import get_db
+from ..external import fonts as fonts_source
 from ..version import get_version_info, uptime_seconds
 
 router = APIRouter(tags=["Службові"])
@@ -60,8 +58,9 @@ def health():
     checks["external"] = {
         "enabled": settings.EXTERNAL_ENABLED,
         "thecolorapi_cached_names": cached_names,
+        "google_fonts_key_configured": bool(settings.GOOGLE_FONTS_API_KEY),
+        "fonts_catalog": fonts_source._cache["source"] or "not loaded yet",
     }
-
     body = {"status": "ok" if healthy else "error", "uptime_seconds": uptime_seconds(), "checks": checks}
     return JSONResponse(body, status_code=200 if healthy else 503)
 

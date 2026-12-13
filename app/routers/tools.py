@@ -1,11 +1,11 @@
-"""Інструменти дизайнера: контраст, відтінки, опис кольору, палітри.
+"""Інструменти дизайнера: контраст, відтінки, опис кольору, палітри, шрифти."""
 
-Шрифти (Google Fonts) додаються в наступному коміті.
-"""
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from .. import color_math as cm
+from ..external import fonts as fonts_source
 from ..external.colors import color_name, generate_palette
 from ..schemas import PaletteRequest
 from ..security import require_api_key
@@ -65,3 +65,49 @@ async def palette(body: PaletteRequest, _key: dict = Depends(require_api_key)):
         "colors": [{"hex": c, "text_color": cm.best_text_color(cm.hex_to_rgb(c)),
                     "contrast_on_white": round(cm.contrast_ratio(cm.hex_to_rgb(c), cm.WHITE), 2)} for c in colors],
     }
+
+
+@router.get("/fonts", summary="Каталог шрифтів (Google Fonts) з фільтрами")
+async def list_fonts(
+    category: Literal["serif", "sans-serif", "display", "handwriting", "monospace"] | None = None,
+    cyrillic: bool = Query(True, description="Лише шрифти з підтримкою кирилиці"),
+    q: str | None = Query(None, min_length=2, description="Пошук за назвою"),
+    limit: int = Query(30, ge=1, le=200),
+    _key: dict = Depends(require_api_key),
+):
+    items, source = await fonts_source.get_fonts()
+    if category:
+        items = [f for f in items if f["category"] == category]
+    if cyrillic:
+        items = [f for f in items if f["cyrillic"]]
+    if q:
+        items = [f for f in items if q.lower() in f["family"].lower()]
+    return {"source": source, "total": len(items), "items": items[:limit]}
+
+
+@router.get("/fonts/pairs", summary="Підібрати шрифт для основного тексту до шрифту заголовків")
+async def font_pairs(
+    heading: str = Query(..., description="Шрифт заголовків", examples=["Playfair Display"]),
+    limit: int = Query(5, ge=1, le=20),
+    _key: dict = Depends(require_api_key),
+):
+    items, source = await fonts_source.get_fonts()
+    head = next((f for f in items if f["family"].lower() == heading.lower()), None)
+    if head is None:
+        raise HTTPException(status_code=404, detail=f"Шрифт «{heading}» не знайдено в каталозі ({source}).")
+    suggestions = []
+    for target in fonts_source.PAIR_RULES[head["category"]]:
+        for f in items:
+            if f["family"] == head["family"] or f["category"] != target:
+                continue
+            if head["cyrillic"] and not f["cyrillic"]:
+                continue   # пара має працювати для тієї самої мови
+            suggestions.append({
+                "body": f["family"],
+                "category": f["category"],
+                "reason": fonts_source.PAIR_REASONS.get((head["category"], target), ""),
+                "google_fonts_url": "https://fonts.google.com/specimen/" + f["family"].replace(" ", "+"),
+            })
+            if len([s for s in suggestions if s["category"] == target]) >= limit:
+                break
+    return {"heading": head, "source": source, "pairs": suggestions[:limit]}
