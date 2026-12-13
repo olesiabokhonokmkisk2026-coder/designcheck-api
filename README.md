@@ -122,18 +122,43 @@ pytest -v
 
 ## Розгортання на сервері
 
+Сервер: Ubuntu 24.04, команди виконуються від root.
+
 ```bash
-sudo mkdir -p /opt/designcheck-api && sudo chown olesia:olesia /opt/designcheck-api
-git clone https://github.com/<user>/designcheck-api.git /opt/designcheck-api
-cd /opt/designcheck-api && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env && nano .env
-.venv/bin/python manage.py init-db
-sudo cp deploy/systemd/designcheck-api.service /etc/systemd/system/
-sudo systemctl enable --now designcheck-api
-# далі Nginx + сертифікат, див. deploy/
+# 1. Програми і службовий користувач без права входу
+apt update && apt install -y python3-venv python3-pip curl nginx certbot
+useradd --system --create-home --shell /usr/sbin/nologin olesia
+
+# 2. Код із GitHub і залежності
+mkdir -p /opt/designcheck-api && chown olesia:olesia /opt/designcheck-api
+sudo -u olesia git clone https://github.com/olesiabokhonokmkisk2026-coder/designcheck-api.git /opt/designcheck-api
+cd /opt/designcheck-api
+sudo -u olesia python3 -m venv .venv
+sudo -u olesia .venv/bin/pip install --no-cache-dir -r requirements.txt
+
+# 3. Налаштування, база, перший адмін-ключ
+sudo -u olesia cp .env.example .env && chmod 600 .env && nano .env
+sudo -u olesia .venv/bin/python manage.py init-db
+sudo -u olesia .venv/bin/python manage.py create-key --name "Олеся (адмін)" --role admin
+
+# 4. Служба systemd
+cp deploy/systemd/designcheck-api.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now designcheck-api
+
+# 5. Сертифікат Let's Encrypt для обох імен (Certbot standalone)
+certbot certonly --standalone --cert-name olesia-bokhonok.politechlinux.webuniverseua.com \
+  -d olesia-bokhonok.politechlinux.webuniverseua.com -d api.olesia-bokhonok.politechlinux.webuniverseua.com \
+  --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"
+
+# 6. Nginx
+cp deploy/nginx/snippets/designcheck-ssl-letsencrypt.conf /etc/nginx/snippets/designcheck-ssl.conf
+cp deploy/nginx/snippets/designcheck-ssl-params.conf /etc/nginx/snippets/
+cp deploy/nginx/designcheck-api.conf /etc/nginx/sites-available/
+ln -sf /etc/nginx/sites-available/designcheck-api.conf /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
 ```
 
-Оновлення: `bash deploy/deploy.sh`.
+Оновлення до останнього коміту: `bash /opt/designcheck-api/deploy/deploy.sh`.
 
 ## Структура репозиторію
 
