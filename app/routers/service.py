@@ -7,8 +7,8 @@
   GET /endpoints  — динамічна карта всіх ендпоінтів
   GET /docs, /redoc, /openapi.json — документація Swagger / OpenAPI (вбудована у FastAPI)
 
-Етап 2: /health поки перевіряє лише базу даних. Стан зовнішніх джерел
-(The Color API, Google Fonts) додається разом із ними.
+Етап 5: /health показує базу даних і стан кольорових зовнішніх джерел.
+Каталог шрифтів (Google Fonts) додається в наступному коміті.
 """
 
 from fastapi import APIRouter, Request
@@ -43,16 +43,24 @@ def version():
 
 @router.get("/health", summary="Стан сервісу")
 def health():
-    """Перевіряє, чи відповідає база даних."""
+    """Перевіряє базу даних і показує стан зовнішніх джерел без звернення до них
+    (щоб перевірка була швидкою і не створювала навантаження на чужі сервіси)."""
     checks = {}
     healthy = True
     try:
         with get_db() as db:
             db.execute("SELECT 1").fetchone()
+            cached_names = db.execute("SELECT COUNT(*) FROM color_name_cache").fetchone()[0]
         checks["database"] = "ok"
     except Exception as exc:  # база недоступна — сервіс нездоровий
         checks["database"] = f"error: {exc}"
+        cached_names = None
         healthy = False
+
+    checks["external"] = {
+        "enabled": settings.EXTERNAL_ENABLED,
+        "thecolorapi_cached_names": cached_names,
+    }
 
     body = {"status": "ok" if healthy else "error", "uptime_seconds": uptime_seconds(), "checks": checks}
     return JSONResponse(body, status_code=200 if healthy else 503)

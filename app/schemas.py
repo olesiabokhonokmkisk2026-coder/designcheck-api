@@ -3,8 +3,8 @@
 FastAPI автоматично перевіряє вхідні дані за цими схемами
 (невалідні дані -> 422) і будує з них документацію Swagger.
 
-Етап 4: схеми проєктів, кольорів і ключів. Схеми палітри та аудиту
-додаються в наступних комітах.
+Етап 5: схеми проєктів, кольорів, палітри і ключів. Схема аудиту
+додається в окремому коміті.
 """
 
 from typing import Literal
@@ -59,6 +59,23 @@ class ColorUpdate(_HexMixin):
     token: str | None = Field(None, pattern=TOKEN_PATTERN)
     hex: str | None = None
     role: ColorRole | None = None
+
+
+class PaletteRequest(BaseModel):
+    seed: list[str] = Field(default_factory=list, max_length=5,
+                            description="До 5 кольорів, які треба зберегти; решту доповнить генератор",
+                            examples=[["#2563EB"]])
+    model: Literal["ui", "default"] = "ui"
+    mode: Literal["complementary", "analogous", "triadic", "split-complementary", "tetradic"] = Field(
+        "analogous", description="Гармонія для локального генератора (якщо Colormind недоступний)")
+
+    @field_validator("seed")
+    @classmethod
+    def _seed(cls, v):
+        try:
+            return [cm.normalize_hex(x) for x in v]
+        except cm.ColorError as exc:
+            raise ValueError(str(exc))
 
 
 class KeyCreate(BaseModel):

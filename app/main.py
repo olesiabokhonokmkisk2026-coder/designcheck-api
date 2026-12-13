@@ -1,9 +1,9 @@
 """Точка входу застосунку FastAPI.
 
-Етап 4: службові ендпоінти, автентифікація за ключем API,
-проєкти (дизайн-системи) і колірні токени з матрицею контрастів WCAG
-та експортом. Інструменти, зовнішні джерела, аудит, ліміти і журнал
-запитів додаються в наступних комітах.
+Етап 5: службові ендпоінти, автентифікація за ключем API, проєкти
+і колірні токени, інструменти для кольору та перші зовнішні джерела
+(The Color API, Colormind). Шрифти, аудит, ліміти і журнал запитів
+додаються в наступних комітах.
 
 Запуск локально:   uvicorn app.main:app --reload
 """
@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from . import __version__
 from .config import settings
 from .db import init_db
-from .routers import account, admin, projects, service
+from .routers import account, admin, projects, service, tools
 from .version import get_git_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -43,6 +43,9 @@ DESCRIPTION = """
 Усі основні ендпоінти потребують заголовка **`X-API-Key`**. Без ключа або з неправильним ключем — `401`.
 Натисніть **Authorize** угорі праворуч і вставте свій ключ, щоб тестувати запити просто тут.
 
+### Кольори в адресі
+Колір в адресі пишеться без `#` (символ `#` у URL означає якір): `/tools/colors/2563EB`.
+
 ### Службові ендпоінти
 `/`, `/version`, `/health`, `/endpoints`, `/docs` — публічні, працюють без ключа.
 """
@@ -50,6 +53,7 @@ DESCRIPTION = """
 TAGS = [
     {"name": "Службові", "description": "Інформація про сам сервіс. Публічні, без ключа."},
     {"name": "Проєкти і токени", "description": "Дизайн-системи, колірні токени, матриця контрастів, експорт."},
+    {"name": "Інструменти", "description": "Контраст WCAG, відтінки, опис кольору, палітри (Colormind)."},
     {"name": "Акаунт і статистика", "description": "Інформація про власний ключ."},
     {"name": "Адміністрування", "description": "Лише для ключів з роллю admin."},
 ]
@@ -64,5 +68,6 @@ app = FastAPI(
 
 app.include_router(service.router)
 app.include_router(projects.router)
+app.include_router(tools.router)
 app.include_router(account.router)
 app.include_router(admin.router)

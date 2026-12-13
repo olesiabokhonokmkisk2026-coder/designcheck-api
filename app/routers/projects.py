@@ -13,6 +13,7 @@ from fastapi.responses import PlainTextResponse
 
 from .. import color_math as cm
 from ..db import get_db, now_iso
+from ..external.colors import color_name
 from ..schemas import ColorCreate, ColorUpdate, ProjectCreate, ProjectUpdate
 from ..security import require_api_key
 
@@ -136,27 +137,29 @@ def list_colors(project_id: int, key: dict = Depends(require_api_key)):
 
 
 @router.post("/projects/{project_id}/colors", status_code=status.HTTP_201_CREATED,
-             summary="Додати колір")
-def add_color(project_id: int, body: ColorCreate, key: dict = Depends(require_api_key)):
+             summary="Додати колір (назва кольору підтягується з The Color API)")
+async def add_color(project_id: int, body: ColorCreate, response: Response, key: dict = Depends(require_api_key)):
     with get_db() as db:
         _owned_project(db, project_id, key)
         if db.execute("SELECT 1 FROM colors WHERE project_id = ? AND token = ?",
                       (project_id, body.token)).fetchone():
             raise HTTPException(status_code=409, detail=f"Токен «{body.token}» у цьому проєкті вже є.")
+    named, source = await color_name(body.hex)
     ts = now_iso()
     with get_db() as db:
         cur = db.execute(
             "INSERT INTO colors (project_id, token, hex, role, color_name, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (project_id, body.token, body.hex, body.role, None, ts, ts),  # назву кольору додамо з The Color API пізніше
+            (project_id, body.token, body.hex, body.role, named["name"] if named else None, ts, ts),
         )
         db.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (ts, project_id))
         color = dict(db.execute("SELECT * FROM colors WHERE id = ?", (cur.lastrowid,)).fetchone())
+    response.headers["X-Color-Name-Source"] = source
     return color
 
 
 @router.patch("/colors/{color_id}", summary="Змінити колір")
-def update_color(color_id: int, body: ColorUpdate, key: dict = Depends(require_api_key)):
+async def update_color(color_id: int, body: ColorUpdate, key: dict = Depends(require_api_key)):
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=400, detail="Немає полів для оновлення.")
@@ -167,6 +170,9 @@ def update_color(color_id: int, body: ColorUpdate, key: dict = Depends(require_a
             (color["project_id"], changes["token"], color_id),
         ).fetchone():
             raise HTTPException(status_code=409, detail=f"Токен «{changes['token']}» у цьому проєкті вже є.")
+    if "hex" in changes:
+        named, _ = await color_name(changes["hex"])
+        changes["color_name"] = named["name"] if named else None
     ts = now_iso()
     with get_db() as db:
         db.execute(
