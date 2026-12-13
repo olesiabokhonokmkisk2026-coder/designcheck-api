@@ -158,12 +158,13 @@ document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("cli
 
 // ---------------------------------------------------------------- вкладки
 let currentTab = "projects";
-document.querySelectorAll(".tab").forEach((btn) => btn.addEventListener("click", () => {
-  document.querySelectorAll(".tab").forEach((b) => { b.classList.toggle("active", b === btn); b.setAttribute("aria-selected", b === btn); });
-  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + btn.dataset.tab));
-  currentTab = btn.dataset.tab;
+function selectTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => { b.classList.toggle("active", b.dataset.tab === name); b.setAttribute("aria-selected", b.dataset.tab === name); });
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
+  currentTab = name;
   refreshTab();
-}));
+}
+document.querySelectorAll(".tab").forEach((btn) => btn.addEventListener("click", () => selectTab(btn.dataset.tab)));
 
 function refreshTab() {
   if (!state.key) return;
@@ -200,17 +201,19 @@ $("#projectList").addEventListener("click", (e) => {
 
 async function openProject(id) {
   try {
-    const [project, matrix] = await Promise.all([api(`/projects/${id}`), api(`/projects/${id}/contrast`)]);
+    const [project, matrix, audits] = await Promise.all([
+      api(`/projects/${id}`), api(`/projects/${id}/contrast`), api(`/audits?project_id=${id}&limit=10`),
+    ]);
     state.current = project;
     renderProjectList();
-    renderProject(project, matrix);
+    renderProject(project, matrix, audits);
   } catch (e) {
     if (e.status === 404) { state.current = null; return loadProjects(); }
     toast(e.message, true);
   }
 }
 
-function renderProject(p, matrix) {
+function renderProject(p, matrix, audits = []) {
   setProofStrip(p.colors.map((c) => c.hex));
   if (p.heading_font) loadFontCss(p.heading_font);
   if (p.body_font) loadFontCss(p.body_font);
@@ -299,6 +302,19 @@ function renderProject(p, matrix) {
         <button class="btn" type="button" id="downloadExport">Завантажити</button>
       </div>
       <pre class="code" id="exportOut">…</pre>
+    </div>
+
+    <div class="card">
+      <div class="section-title"><h2>Перевірки доступності сайту</h2></div>
+      <p class="muted section-note">Сюди потрапляють аудити, під час яких ви вибрали цей проєкт. Так видно, наскільки доступний сайт, для якого створено дизайн-систему, і як змінюється оцінка після виправлень.</p>
+      ${audits.length ? `<ul class="project-audits">${audits.map((a) => `
+        <li>
+          <span class="pa-score" style="color:${a.score >= 90 ? "var(--pass)" : a.score >= 60 ? "var(--warm)" : "var(--fail)"}">${a.score}</span>
+          <span class="pa-url mono">${esc(a.url.replace(/^https?:\/\//, ""))}</span>
+          <span class="muted small">${a.issues_count} проблем, ${fmtDate(a.created_at)}</span>
+          <button class="btn small" type="button" data-action="open-audit" data-id="${a.id}">Відкрити</button>
+        </li>`).join("")}</ul>`
+        : `<p class="small">Ще немає. Перевірте сайт на вкладці «Аудит доступності» і виберіть там цей проєкт.</p>`}
     </div>`;
 
   const form = $("#addColorForm");
@@ -350,6 +366,11 @@ $("#projectView").addEventListener("click", async (e) => {
   const action = btn.dataset.action;
   try {
     if (action === "edit") openProjectDialog(state.current);
+    if (action === "open-audit") {
+      const audit = await api(`/audits/${btn.dataset.id}`);
+      selectTab("audit");
+      renderAudit(audit);
+    }
     if (action === "delete" && confirmTwice(`проєкт «${state.current.name}»`)) {
       await api(`/projects/${state.current.id}`, { method: "DELETE" });
       state.current = null; toast("Проєкт видалено"); loadProjects();
@@ -531,7 +552,9 @@ $("#pairBtn").addEventListener("click", async () => {
 async function fillProjectSelect() {
   try {
     const data = await api("/projects?limit=100");
-    $("#auditProject").innerHTML = `<option value="">Без проєкту</option>` + data.items.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    const keep = $("#auditProject").value;
+    $("#auditProject").innerHTML = `<option value="">Не зберігати в проєкт</option>` + data.items.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    $("#auditProject").value = keep;
   } catch { /* не критично */ }
 }
 

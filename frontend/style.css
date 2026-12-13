@@ -222,7 +222,15 @@ h2.section-title { margin: 36px 0 14px; }
 .font-preview { margin-top: 16px; padding: 16px 18px; border-radius: 10px; background: var(--paper); max-width: 640px; }
 .font-preview-h { font-size: 26px; font-weight: 700; line-height: 1.2; }
 .font-preview-b { margin-top: 6px; font-size: 16px; color: var(--ink-2); }
-.form-hint { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.form-hint { margin-top: 14px; font-size: 14px; color: var(--muted); max-width: 75ch; }
+.audit-head .form-hint { margin-top: 10px; }
+.section-note { margin: -6px 0 16px; max-width: 75ch; }
+.project-audits { list-style: none; margin: 0; padding: 0; }
+.project-audits li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; align-items: center; gap: 14px;
+  padding: 10px 0; border-bottom: 1px solid var(--line); }
+.project-audits li:last-child { border-bottom: 0; }
+.pa-score { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.pa-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* токени як фарбові «викраски»: великий колір, підпис під ним */
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-bottom: 20px; }
@@ -397,8 +405,10 @@ dialog h2 { font-size: 22px; }
 dialog .muted { margin: 8px 0 18px; }
 dialog input[type=password] { width: 100%; font-family: var(--font-mono); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
-.form-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--ink-2); }
+dialog:focus-visible { outline: none; }   /* фокус показують поля всередині, рамка навколо вікна зайва */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.form-grid label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.form-grid input, .form-grid select, .form-grid textarea { width: 100%; }
 .form-grid .wide { grid-column: 1 / -1; }
 .form-error { color: var(--fail); font-size: 14px; margin-top: 10px; }
 .form-error:empty { display: none; }
@@ -443,6 +453,8 @@ dialog input[type=password] { width: 100%; font-family: var(--font-mono); }
   .palette button { min-height: 90px; }
   .score-card { flex-direction: column; align-items: flex-start; }
   .form-grid, .kv, .issue-body, .fix-code { grid-template-columns: 1fr; }
+  .project-audits li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .project-audits li .muted { display: none; }
   .issue-body dt { padding-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
