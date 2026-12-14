@@ -989,6 +989,20 @@ function ittenWheel(marks, label) {
   return `<svg class="itten" viewBox="0 0 120 120" width="120" height="120" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${svg}</svg>`;
 }
 
+// Точки палітри на колі: лише помітно кольорові, без майже білих і майже чорних;
+// відтінки, ближчі за 10°, показуються однією точкою
+function wheelMarks(colors) {
+  const marks = [];
+  for (const c of colors) {
+    const [, sat, val] = hsvOf(c);
+    if (sat < 0.12 || val < 0.3) continue;
+    const ryb = rybHueOf(c);
+    if (marks.some((m) => Math.min(Math.abs(m.ryb - ryb), 360 - Math.abs(m.ryb - ryb)) < 10)) continue;
+    marks.push({ ryb, color: c });
+  }
+  return marks;
+}
+
 async function fetchPalette(locked, style = "vivid", rule = "complementary") {
   const p = await api("/tools/palette", { method: "POST", body: { locked, model: "ui", style, rule, mode: rule === "colormind" ? "complementary" : rule } });
   return { colors: p.colors.map((c) => c.hex), info: p.colors, locks: locked.map(Boolean), source: p.source, style, rule };
@@ -1031,7 +1045,7 @@ function renderPalettes() {
       }).join("")}</div>
       <div class="grid-2" style="margin-top:16px">
         <div class="pal-check">
-          ${ittenWheel(p.colors.filter((c) => hsvOf(c)[1] > 0.35 && hsvOf(c)[2] > 0.3).map((c) => ({ ryb: rybHueOf(c), color: c })), "Кольори палітри на колі Іттена")}
+          ${ittenWheel(wheelMarks(p.colors), "Кольори палітри на колі Іттена")}
           <div>
           <h3>Перевірка контрасту</h3>
           <ul class="warn-list small" style="margin-top:6px">

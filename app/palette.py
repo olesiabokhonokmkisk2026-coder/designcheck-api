@@ -95,49 +95,65 @@ def harmony_palette(locked: list[str | None], rule: str = "complementary", style
     """5 кольорів за правилом гармонії. Закріплені кольори лишаються на своїх місцях.
 
     Основний колір — перший закріплений; якщо закріплених немає, береться випадковий
-    відтінок. Якщо кольорів у правилі менше п'яти, палітра доповнюється світлим
-    відтінком основного кольору (для фону) і темним (для тексту) — так нею
-    можна одразу користуватися в інтерфейсі.
+    відтінок. Обов'язково входять усі кольори правила (наприклад, для доповнювальних —
+    основний і протилежний). Решту місць палітра добирає випадково з «тонів» цих
+    кольорів: світлішого (для фону), темнішого (для тексту) і проміжного. Тому кожна
+    нова палітра за тим самим правилом інша, але правило зберігається.
     """
     st = STYLES.get(style, STYLES["vivid"])
     offsets = RULES.get(rule, RULES["complementary"])
     fixed = [c for c in locked if c]
     if fixed:
-        base_rgb_hue, base_s, base_v = _hex_hsv(fixed[0])
+        base_rgb_hue, base_s, _ = _hex_hsv(fixed[0])
         if base_s < 8:                               # сірий не має відтінку — беремо випадковий
             base_rgb_hue = random.uniform(0, 360)
         base = rgb_to_ryb_hue(base_rgb_hue)
     else:
         base = random.uniform(0, 360)
 
-    def color(ryb_offset: float, s_mul: float = 1.0, v: float | None = None, jitter: float = 6) -> str:
-        h = ryb_to_rgb_hue(base + ryb_offset + random.uniform(-jitter, jitter))
-        if v is None:
-            v = _styled_v(h, st, style)
-        return _hsv_hex(h, _rand(st["s"]) * s_mul, v)
+    # кожен колір правила отримує власний невеликий зсув, щоб палітри відрізнялися
+    hues = [base] + [base + off + random.uniform(-12, 12) for off in offsets[1:]]
+    rgb_hues = [ryb_to_rgb_hue(h) for h in hues]
+
+    def main(h: float) -> str:                       # основний тон у стилі
+        return _hsv_hex(h, _rand(st["s"]), _styled_v(h, st, style))
+
+    def tint(h: float) -> str:                       # світлий, для фону
+        return _hsv_hex(h, random.uniform(6, 22), random.uniform(96, 100))
+
+    def soft(h: float) -> str:                       # м'який проміжний
+        return _hsv_hex(h, _rand(st["s"]) * random.uniform(0.4, 0.65), min(100, _styled_v(h, st, style) + 12))
+
+    def shade(h: float) -> str:                      # темний, для тексту
+        return _hsv_hex(h, random.uniform(55, 85), random.uniform(14, 26))
+
+    def deep(h: float) -> str:                       # насичений темніший
+        return _hsv_hex(h, min(100, _rand(st["s"]) + 10), _styled_v(h, st, style) * random.uniform(0.55, 0.7))
 
     if rule == "monochromatic":
-        v_lo, v_hi = st["v"]
-        candidates = [
-            color(0, jitter=0),
-            color(0, s_mul=0.35, v=min(100, v_hi + 4), jitter=0),     # світлий
-            color(0, s_mul=0.65, v=(v_lo + v_hi) / 2 + 4, jitter=0),
-            color(0, v=v_lo * 0.7, jitter=0),                          # темніший
-            color(0, s_mul=0.8, v=v_lo * 0.38, jitter=0),              # найтемніший
-        ]
+        must = []
+        pool = [f(rgb_hues[0]) for f in (tint, soft, shade, deep, main)] + [soft(rgb_hues[0]), deep(rgb_hues[0])]
     else:
-        candidates = [color(off, jitter=0 if off == 0 else 6) for off in offsets]
-        extras = [
-            color(0, s_mul=0.22, v=99, jitter=0),                      # світлий фон
-            _hsv_hex(ryb_to_rgb_hue(base + offsets[-1]), 70, 22),       # темний для тексту
-            color(offsets[1], s_mul=0.55, v=100),                      # світліший другий колір
-        ]
-        if len(candidates) == 4:                      # для квадрата важливіший темний колір тексту
-            extras = extras[1:2]
-        candidates += extras[: 5 - len(candidates)]
+        must = [main(h) for h in rgb_hues[1:]]
+        pool = [f(h) for h in rgb_hues for f in (tint, soft, shade, deep)]
+    base_color = fixed[0] if fixed else main(rgb_hues[0])
 
-    # якщо є закріплені, основний колір уже серед них — його копію не додаємо
-    generated = candidates[1:] if fixed else candidates
+    free = sum(1 for c in locked if not c)
+    need = free - (0 if fixed else 1) - len(must)
+    extras: list[str] = []
+    if need > 0:
+        # бажано мати і світлий колір для фону, і темний для тексту
+        light = [c for c in pool if _hex_hsv(c)[2] >= 95 and _hex_hsv(c)[1] <= 25]
+        dark = [c for c in pool if _hex_hsv(c)[2] <= 28]
+        if light:
+            extras.append(random.choice(light))
+        if dark and len(extras) < need:
+            extras.append(random.choice(dark))
+        rest = [c for c in pool if c not in extras]
+        random.shuffle(rest)
+        extras += rest[: need - len(extras)]
+    generated = ([] if fixed else [base_color]) + must + extras
+    generated = generated[:free] if fixed else generated
     it = iter(generated)
     return [c or next(it) for c in locked]
 
