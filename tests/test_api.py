@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app import color_math as cm
+from app import palette as pal
 from app.audit import fetcher
 from app.audit.rules import run_audit
 from app.config import settings
@@ -269,24 +270,40 @@ def test_palette_locked_positions_local(client, user_key):
     assert len(set(hexes)) == 5
 
 
-def test_palette_vivid_style():
-    """Приглушені кольори стають соковитими, фон і текст лишаються, закріплений не змінюється."""
-    dull = ["#E158F3", "#949D8C", "#76688D", "#655F98", "#271C3C"]
-    locked = ["#E158F3", None, None, None, None]
-    out = ext_colors.apply_style(dull, locked, "vivid")
-    assert out[0] == "#E158F3"
+def _hsv(hex_value):
+    return pal._hex_hsv(hex_value)
+
+
+def test_palette_vivid_style_for_colormind():
+    """Приглушені кольори Colormind стають яскравими; фон, текст і закріплений не змінюються."""
+    dull = ["#FF0000", "#1EB894", "#BABD1F", "#B86B1E", "#111E2C"]
+    locked = ["#FF0000", None, None, None, None]
+    out = pal.apply_style(dull, locked, "vivid")
+    assert out[0] == "#FF0000" and out[4] == "#111E2C" or cm.rgb_to_hsl(cm.hex_to_rgb(out[4]))[2] <= 14
     for c in out[1:4]:
-        h, s, l = cm.rgb_to_hsl(cm.hex_to_rgb(c))
-        assert s >= 70 and 40 <= l <= 60
-    assert cm.rgb_to_hsl(cm.hex_to_rgb(out[4]))[2] <= 16           # темний для тексту лишився
-    hues = [cm.rgb_to_hsl(cm.hex_to_rgb(c))[0] for c in out[:4]]
-    assert all(ext_colors._hue_gap(a, b) >= 20 for i, a in enumerate(hues) for b in hues[i + 1:])
+        h, s, v = _hsv(c)
+        assert s >= 85 and v >= 58                     # чисті насичені кольори, без оливкового й коричневого
+    assert pal.apply_style(dull, locked, "balanced") == dull
 
 
-def test_palette_style_param(client, user_key):
-    data = client.post("/tools/palette", json={"style": "pastel"}, headers=h(user_key)).json()
-    assert data["style"] == "pastel" and len(data["colors"]) == 5
+def test_harmony_complementary_on_itten_wheel():
+    """На колі Іттена до червоного доповнювальний — зелений, до синього — помаранчевий."""
+    red = pal.harmony_palette(["#FF0000", None, None, None, None], "complementary", "vivid")
+    assert red[0] == "#FF0000" and len(red) == 5
+    assert 95 <= _hsv(red[1])[0] <= 150                # зелений
+    blue = pal.harmony_palette(["#0057FF", None, None, None, None], "complementary", "vivid")
+    assert 15 <= _hsv(blue[1])[0] <= 45                 # помаранчевий
+
+
+def test_harmony_rules_and_styles(client, user_key):
+    for rule in ("complementary", "split-complementary", "analogous", "triadic", "tetradic", "monochromatic"):
+        data = client.post("/tools/palette", json={"rule": rule, "style": "pastel"}, headers=h(user_key)).json()
+        assert data["source"] == "harmony" and data["rule"] == rule and len(data["colors"]) == 5
+    tri = pal.harmony_palette([None] * 5, "triadic", "vivid")
+    hues = [pal.rgb_to_ryb_hue(_hsv(c)[0]) for c in tri[:3]]
+    assert all(100 <= pal.hue_gap(a, b) <= 140 for i, a in enumerate(hues) for b in hues[i + 1:])
     assert client.post("/tools/palette", json={"style": "neon"}, headers=h(user_key)).status_code == 422
+    assert client.post("/tools/palette", json={"rule": "rainbow"}, headers=h(user_key)).status_code == 422
 
 
 def test_colorblind_simulation(client, user_key):

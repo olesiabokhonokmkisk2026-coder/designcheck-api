@@ -890,35 +890,43 @@ async function pagePalette(params, alive) {
   const projects = await getProjects();
   if (!alive()) return;
   view().innerHTML = `
-    <div class="page-head"><div><h1>Генератор кольорових палітр</h1><p>Нейромережа Colormind підбирає гармонійні кольори для інтерфейсу, а стиль робить їх соковитими, пастельними або глибокими. Закріпіть кольори, які подобаються, і згенеруйте решту ще раз.</p></div></div>
+    <div class="page-head"><div><h1>Генератор кольорових палітр</h1><p>Палітра будується за правилом гармонії на колірному колі Іттена або нейромережею Colormind. Стиль задає настрій: яскрава, природна, пастельна чи глибока. Закріпіть кольори, які подобаються, і згенеруйте решту ще раз.</p></div></div>
     ${toolsNav("palette")}
     <div class="card">
       <div class="row end">
         <label class="field">Основний колір${colorField("seedHex", "#0B6E91", "Основний колір")}</label>
         <label class="switch"><input type="checkbox" id="useSeed" checked> Закріпити основний колір першим</label>
-        <label class="field">Стиль<select id="paletteStyle">
-          <option value="vivid" selected>Соковита</option>
-          <option value="balanced">Як у Colormind</option>
-          <option value="pastel">Пастельна</option>
-          <option value="deep">Глибока</option>
-        </select></label>
+        <label class="field">Правило<select id="paletteRule">${Object.entries(RULE_INFO).map(([v, [t]]) => `<option value="${v}" ${v === "complementary" ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="field">Стиль<select id="paletteStyle">${Object.entries(STYLE_NAMES).map(([v, t]) => `<option value="${v}" ${v === "vivid" ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></label>
         <label class="field">Скільки палітр<select id="paletteCount"><option>1</option><option selected>2</option><option>3</option></select></label>
         <button class="btn primary" id="paletteBtn" type="button">Згенерувати</button>
       </div>
+      <div class="rule-hint">${ittenWheel([], "")}<p class="form-hint" id="ruleHint" aria-live="polite"></p></div>
     </div>
     <div class="palettes" id="palettesOut" style="margin-top:20px"></div>
     <template id="projectOptionsTpl">${projectOptions(projects, "")}</template>`;
   linkColorInputs($("#seedHexPick"), $("#seedHex"));
+  const showRule = () => {
+    const rule = $("#paletteRule").value;
+    $("#ruleHint").textContent = RULE_INFO[rule][1];
+    const base = $("#useSeed").checked ? parseColor($("#seedHex").value) : null;
+    const hue = base ? rybHueOf(base) : 120;
+    const marks = rule === "colormind" ? [] : RULE_OFFSETS[rule].map((o) => ({ ryb: hue + o, color: null }));
+    $(".rule-hint svg").outerHTML = ittenWheel(marks, "Колірне коло Іттена з позначеними кольорами правила");
+  };
+  ["#paletteRule", "#useSeed", "#seedHex", "#seedHexPick"].forEach((sel) => $(sel).addEventListener("input", showRule));
+  $("#paletteRule").addEventListener("change", showRule);
+  showRule();
   $("#paletteBtn").addEventListener("click", async (e) => {
     const base = parseColor($("#seedHex").value);
     if ($("#useSeed").checked && !base) return toast("Основний колір не розпізнано", "error");
     const n = Number($("#paletteCount").value);
-    const style = $("#paletteStyle").value;
+    const style = $("#paletteStyle").value, rule = $("#paletteRule").value;
     await withBusy(e.currentTarget, "Генерую…", async () => {
       try {
         const locked = $("#useSeed").checked ? [base, null, null, null, null] : [null, null, null, null, null];
         state.palettes = [];
-        for (let i = 0; i < n; i++) state.palettes.push(await fetchPalette(locked, style));
+        for (let i = 0; i < n; i++) state.palettes.push(await fetchPalette(locked, style, rule));
         renderPalettes();
       } catch (err) { toast(err.message, "error"); }
     });
@@ -927,11 +935,69 @@ async function pagePalette(params, alive) {
   $("#palettesOut").addEventListener("click", onPaletteClick);
 }
 
-const STYLE_NAMES = { vivid: "соковита", balanced: "як у Colormind", pastel: "пастельна", deep: "глибока" };
+const STYLE_NAMES = { vivid: "яскрава", balanced: "природна", pastel: "пастельна", deep: "глибока" };
+const RULE_INFO = {
+  complementary: ["Доповнювальні", "Два кольори навпроти один одного на колі (червоний і зелений, синій і помаранчевий). Найсильніший контраст: добре для акцентів і кнопок."],
+  "split-complementary": ["Розщеплені доповнювальні", "Основний колір і два сусіди його протилежного. Контраст сильний, але м'якший, ніж у доповнювальних."],
+  analogous: ["Аналогові", "Сусідні кольори на колі. Спокійна, гармонійна палітра без різких переходів."],
+  triadic: ["Тріада", "Три кольори на однаковій відстані, як вершини трикутника (червоний, жовтий, синій). Яскраво й збалансовано."],
+  tetradic: ["Тетрада (квадрат)", "Чотири кольори через кожну чверть кола. Найбагатша палітра: один колір головний, решта — акценти."],
+  monochromatic: ["Монохромна", "Один відтінок різної світлоти й насиченості. Стримано й акуратно."],
+  colormind: ["Нейромережа Colormind", "Зовнішній сервіс Colormind підбирає кольори, навчившись на фотографіях і роботах дизайнерів. Стиль «природна» залишає його кольори без змін."],
+};
+const RULE_OFFSETS = { complementary: [0, 180], "split-complementary": [0, 150, 210], analogous: [0, 30, -30], triadic: [0, 120, 240], tetradic: [0, 90, 180, 270], monochromatic: [0] };
 
-async function fetchPalette(locked, style = "vivid") {
-  const p = await api("/tools/palette", { method: "POST", body: { locked, model: "ui", style } });
-  return { colors: p.colors.map((c) => c.hex), info: p.colors, locks: locked.map(Boolean), source: p.source, style };
+// Художнє коло RYB (Іттен) ↔ екранне коло RGB: ті самі опорні точки, що й на сервері (app/palette.py)
+const RYB_RGB = [[0, 0], [60, 30], [120, 58], [180, 125], [240, 212], [300, 282], [360, 360]];
+function interpHue(x, table) {
+  x = ((x % 360) + 360) % 360;
+  for (let i = 0; i < table.length - 1; i++) {
+    const [a1, b1] = table[i], [a2, b2] = table[i + 1];
+    if (x >= a1 && x <= a2) return b1 + (b2 - b1) * (x - a1) / (a2 - a1);
+  }
+  return x;
+}
+const rybToRgbHue = (h) => interpHue(h, RYB_RGB) % 360;
+const rgbToRybHue = (h) => interpHue(h, RYB_RGB.map(([a, b]) => [b, a])) % 360;
+function hsvOf(hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [((h * 60) + 360) % 360, max ? d / max : 0, max];
+}
+const rybHueOf = (hex) => rgbToRybHue(hsvOf(hex)[0]);
+function hsvHex(h, s, v) {
+  const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+// Коло Іттена: 12 секторів, жовтий угорі, далі за годинниковою стрілкою помаранчевий, червоний, фіолетовий, синій, зелений. marks — точки кольорів палітри на колі.
+function ittenWheel(marks, label) {
+  const cx = 60, cy = 60, R1 = 56, R0 = 34;
+  const pt = (ryb, r) => { const t = ((ryb - 120) * Math.PI) / 180; return [cx - r * Math.sin(t), cy - r * Math.cos(t)]; };
+  const vBy = [[0, 1], [30, 1], [58, 1], [90, .84], [125, .68], [175, .68], [205, .82], [230, .8], [270, .66], [300, .76], [330, .88], [360, 1]];
+  let svg = "";
+  for (let k = 0; k < 12; k++) {
+    const a = k * 30 - 15, b = a + 30, rgbH = rybToRgbHue(k * 30);
+    const [x1, y1] = pt(a, R1), [x2, y2] = pt(b, R1), [x3, y3] = pt(b, R0), [x4, y4] = pt(a, R0);
+    svg += `<path d="M${x1} ${y1}A${R1} ${R1} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${R0} ${R0} 0 0 0 ${x4} ${y4}Z" fill="${hsvHex(rgbH, .95, interpHue(rgbH, vBy))}"/>`;
+  }
+  const dots = marks.map((m) => pt(m.ryb, (R0 + R1) / 2));
+  const ring = marks.map((m) => ((m.ryb % 360) + 360) % 360).sort((a, b) => a - b).map((a) => pt(a, (R0 + R1) / 2));
+  if (dots.length > 1) svg += `<polygon points="${ring.map((d) => d.join(",")).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+  svg += dots.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 0 ? 7 : 5.5}" fill="${marks[i].color || "#FFFFFF"}" stroke="var(--ink)" stroke-width="2"/>`).join("");
+  return `<svg class="itten" viewBox="0 0 120 120" width="120" height="120" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${svg}</svg>`;
+}
+
+async function fetchPalette(locked, style = "vivid", rule = "complementary") {
+  const p = await api("/tools/palette", { method: "POST", body: { locked, model: "ui", style, rule, mode: rule === "colormind" ? "complementary" : rule } });
+  return { colors: p.colors.map((c) => c.hex), info: p.colors, locks: locked.map(Boolean), source: p.source, style, rule };
+}
+
+function sourceLabel(p) {
+  if (p.source === "colormind") return "Colormind";
+  if (p.source === "local") return "Colormind недоступний, локально";
+  return RULE_INFO[p.rule]?.[0] || "Колірне коло";
 }
 
 function paletteCheck(colors) {
@@ -952,7 +1018,7 @@ function renderPalettes() {
     const [bgc, , mid, , txt] = [sorted[0], sorted[1], sorted[2], sorted[3], sorted[4]];
     const brand = p.colors.find((c) => c !== bgc && c !== txt && contrast(c, bgc) >= 3) || mid;
     return `<section class="card" aria-label="Палітра ${i + 1}">
-      <div class="card-head"><h2>Палітра ${i + 1}</h2><span class="badge ${p.source === "colormind" ? "info" : "neutral"}">${p.source === "colormind" ? "Colormind" : "Локальний генератор"} · ${STYLE_NAMES[p.style] || STYLE_NAMES.vivid}</span></div>
+      <div class="card-head"><h2>Палітра ${i + 1}</h2><span class="badge ${p.source === "colormind" ? "info" : "neutral"}">${esc(sourceLabel(p))} · ${STYLE_NAMES[p.style] || STYLE_NAMES.vivid}</span></div>
       <div class="palette-row">${p.colors.map((c, j) => {
         const ink = inkOn(c);
         return `<div class="pal-slot" style="background:${c};color:${ink};--slot-bg:${c}">
@@ -964,7 +1030,9 @@ function renderPalettes() {
         </div>`;
       }).join("")}</div>
       <div class="grid-2" style="margin-top:16px">
-        <div>
+        <div class="pal-check">
+          ${ittenWheel(p.colors.filter((c) => hsvOf(c)[1] > 0.35 && hsvOf(c)[2] > 0.3).map((c) => ({ ryb: rybHueOf(c), color: c })), "Кольори палітри на колі Іттена")}
+          <div>
           <h3>Перевірка контрасту</h3>
           <ul class="warn-list small" style="margin-top:6px">
             <li>Найтемніший на найсвітлішому: <b>${chk.darkLight.toFixed(2)}:1</b> ${chk.darkLight >= 4.5 ? '<span class="badge pass">PASS AA</span>' : '<span class="badge fail">FAIL</span>'}</li>
@@ -972,6 +1040,7 @@ function renderPalettes() {
             <li>Годяться для тексту на найтемнішому: <b>${chk.onDark} з 4</b></li>
           </ul>
           <p class="muted small" style="margin-top:8px">Розрахунок за формулою WCAG 2.2, поріг 4.5:1 для звичайного тексту.</p>
+          </div>
         </div>
         <div>
           <h3 style="margin-bottom:6px">На прикладі сторінки</h3>
@@ -1007,7 +1076,7 @@ async function onPaletteClick(e) {
     if (p.locks.every(Boolean)) return toast("Усі кольори закріплені. Відкріпіть хоча б один.", "error");
     await withBusy(b, "Генерую…", async () => {
       try {
-        const np = await fetchPalette(p.colors.map((c, j) => (p.locks[j] ? c : null)), p.style);
+        const np = await fetchPalette(p.colors.map((c, j) => (p.locks[j] ? c : null)), p.style, p.rule);
         np.locks = p.locks;
         state.palettes[i] = np;
         renderPalettes();

@@ -63,11 +63,17 @@ class PaletteRequest(BaseModel):
                             description="До 5 кольорів, які треба зберегти; решту доповнить генератор",
                             examples=[["#2563EB"]])
     model: Literal["ui", "default"] = "ui"
-    mode: Literal["complementary", "analogous", "triadic", "split-complementary", "tetradic"] = Field(
-        "analogous", description="Гармонія для локального генератора (якщо Colormind недоступний)")
-    style: Literal["balanced", "vivid", "pastel", "deep"] = Field(
-        "balanced", description="Настрій палітри: balanced — як дав генератор, vivid — соковиті яскраві кольори, "
-                                "pastel — м'які світлі, deep — насичені темні. Закріплені кольори не змінюються.")
+    rule: Literal["colormind", "complementary", "split-complementary", "analogous", "triadic", "tetradic",
+                  "monochromatic"] = Field(
+        "colormind", description="Як будувати палітру: colormind — нейромережа Colormind; інше — правило гармонії "
+                                 "на колі Іттена: complementary (доповнювальні), split-complementary (розщеплені "
+                                 "доповнювальні), analogous (аналогові), triadic (тріада), tetradic (квадрат), "
+                                 "monochromatic (один відтінок)")
+    style: Literal["vivid", "balanced", "pastel", "deep"] = Field(
+        "balanced", description="Стиль: vivid — яскрава, balanced — природна (для Colormind — без змін), "
+                                "pastel — пастельна, deep — глибока. Закріплені кольори не змінюються.")
+    mode: Literal["complementary", "split-complementary", "analogous", "triadic", "tetradic", "monochromatic"] = Field(
+        "complementary", description="Правило гармонії для запасного генератора (якщо Colormind недоступний)")
 
     locked: list[str | None] | None = Field(
         None, min_length=5, max_length=5,

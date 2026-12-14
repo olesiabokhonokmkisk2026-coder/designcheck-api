@@ -60,12 +60,13 @@ def color_shades(
     return {"base": h, "count": count or len(cm.SHADE_STEPS), "shades": cm.shades(h, count)}
 
 
-@router.post("/tools/palette", summary="Згенерувати палітру з 5 кольорів (Colormind; локальний запасний генератор)")
+@router.post("/tools/palette", summary="Палітра з 5 кольорів: Colormind або правило гармонії (доповнювальні, тріада…)")
 async def palette(body: PaletteRequest, _key: dict = Depends(require_api_key)):
     colors, source = await generate_palette(body.seed, model=body.model, mode=body.mode,
-                                            locked=body.locked, style=body.style)
+                                            locked=body.locked, style=body.style, rule=body.rule)
     return {
         "source": source,
+        "rule": body.rule,
         "style": body.style,
         "seed": body.seed,
         "locked": body.locked,
