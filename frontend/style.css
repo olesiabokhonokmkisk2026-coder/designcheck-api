@@ -586,3 +586,11 @@ dialog .muted { margin: 8px 0 18px; }
   a.wcag-link::after { content: " (" attr(href) ")"; font-size: 9pt; color: #555; word-break: break-all; }
   .score-ring { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* вікно зміни кольору */
+.cd-preview { display: flex; align-items: flex-end; justify-content: space-between; height: 120px; margin-top: 16px;
+  padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); transition: background .15s; }
+.cd-aa { font-size: 40px; font-weight: 700; line-height: 1; }
+.cd-hex { font-family: var(--font-mono); font-size: 14px; }
+.cd-contrast { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .cd-preview { transition: none; } }

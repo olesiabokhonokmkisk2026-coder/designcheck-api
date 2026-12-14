@@ -1,0 +1,63 @@
+﻿@e9ec3d7|13.12.2026 02:21|Init project structure: README, requirements, env example
+
+ 4 files changed, 217 insertions(+)
+@66be5e1|13.12.2026 02:23|Force LF line endings for Linux server
+
+ 1 file changed, 3 insertions(+)
+@2d76068|13.12.2026 02:33|Add FastAPI skeleton with service endpoints and SQLite schema
+
+ 7 files changed, 426 insertions(+)
+@fedf7eb|13.12.2026 02:58|Add API key authentication (SHA-256 hashes), /me and admin key management
+
+ 12 files changed, 653 insertions(+), 4 deletions(-)
+@186294a|13.12.2026 03:24|Add projects and color tokens CRUD, WCAG contrast matrix and export (CSS, JSON, Tailwind)
+
+ 4 files changed, 504 insertions(+), 7 deletions(-)
+@20fe137|13.12.2026 03:40|Add color tools and external sources: The Color API (cached) and Colormind with local fallback
+
+ 7 files changed, 216 insertions(+), 14 deletions(-)
+@327d278|13.12.2026 18:40|Add Google Fonts catalog with 24h cache, builtin fallback and font pairing
+
+ 4 files changed, 159 insertions(+), 12 deletions(-)
+@d7bbeb2|13.12.2026 19:49|Add accessibility audit: own HTML parser with 13 WCAG rules and SSRF protection
+
+ 6 files changed, 438 insertions(+), 8 deletions(-)
+@3303ad4|13.12.2026 20:14|Add per-key rate limiting (429, sliding window) and request logging
+
+ 6 files changed, 233 insertions(+), 20 deletions(-)
+@9a38195|13.12.2026 22:26|Add accessible web interface and CORS for the site domain
+
+ 8 files changed, 1340 insertions(+), 4 deletions(-)
+@b15fb82|13.12.2026 22:36|Add pytest configuration for automated tests
+
+ 1 file changed, 8 insertions(+)
+@223fd69|13.12.2026 22:39|Add deployment configs: systemd unit, Nginx reverse proxy with HTTPS, deploy and check scripts
+
+ 9 files changed, 311 insertions(+)
+@c3e6b17|13.12.2026 22:45|Use full public domain politechlinux.webuniverseua.com in configs
+
+ 7 files changed, 19 insertions(+), 19 deletions(-)
+@6be0d89|13.12.2026 23:08|Adapt Nginx and deploy script to the server: existing Let's Encrypt cert, run as service user
+
+ 4 files changed, 53 insertions(+), 27 deletions(-)
+@f9dfa71|13.12.2026 23:29|Add Nginx server_names_hash_bucket_size fix for long domain name
+
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+@ac38ef3|13.12.2026 23:40|Redesign web interface: print-proof visual language, light and dark themes
+
+ 3 files changed, 521 insertions(+), 269 deletions(-)
+@4bca850|13.12.2026 23:45|Add version query to CSS and JS links to bypass browser cache
+
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+@0bc7ad1|14.12.2026 00:03|Wrap header tabs on medium screens so the key button stays visible
+
+ 2 files changed, 11 insertions(+), 7 deletions(-)
+@a900ce1|14.12.2026 00:20|Explain audit issues in plain language with fix examples; font selects in project form
+
+ 5 files changed, 279 insertions(+), 85 deletions(-)
+@2345435|14.12.2026 00:40|Show project audits on project page, explain audit-project link, fix dialog overflow
+
+ 3 files changed, 51 insertions(+), 15 deletions(-)
+@eabc5df|14.12.2026 01:53|Redesign web app: sidebar navigation, all tools, colorblind simulator, live preview, history, export, settings
+
+ 11 files changed, 2329 insertions(+), 997 deletions(-)

@@ -269,6 +269,26 @@ def test_palette_locked_positions_local(client, user_key):
     assert len(set(hexes)) == 5
 
 
+def test_palette_vivid_style():
+    """Приглушені кольори стають соковитими, фон і текст лишаються, закріплений не змінюється."""
+    dull = ["#E158F3", "#949D8C", "#76688D", "#655F98", "#271C3C"]
+    locked = ["#E158F3", None, None, None, None]
+    out = ext_colors.apply_style(dull, locked, "vivid")
+    assert out[0] == "#E158F3"
+    for c in out[1:4]:
+        h, s, l = cm.rgb_to_hsl(cm.hex_to_rgb(c))
+        assert s >= 70 and 40 <= l <= 60
+    assert cm.rgb_to_hsl(cm.hex_to_rgb(out[4]))[2] <= 16           # темний для тексту лишився
+    hues = [cm.rgb_to_hsl(cm.hex_to_rgb(c))[0] for c in out[:4]]
+    assert all(ext_colors._hue_gap(a, b) >= 20 for i, a in enumerate(hues) for b in hues[i + 1:])
+
+
+def test_palette_style_param(client, user_key):
+    data = client.post("/tools/palette", json={"style": "pastel"}, headers=h(user_key)).json()
+    assert data["style"] == "pastel" and len(data["colors"]) == 5
+    assert client.post("/tools/palette", json={"style": "neon"}, headers=h(user_key)).status_code == 422
+
+
 def test_colorblind_simulation(client, user_key):
     data = client.post("/tools/colorblind", json={"colors": ["#000000", "#FFFFFF", "#DC2626"]}, headers=h(user_key)).json()
     types = {s["type"]: s["colors"] for s in data["simulations"]}

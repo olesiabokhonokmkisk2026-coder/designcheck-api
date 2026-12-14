@@ -62,9 +62,11 @@ def color_shades(
 
 @router.post("/tools/palette", summary="Згенерувати палітру з 5 кольорів (Colormind; локальний запасний генератор)")
 async def palette(body: PaletteRequest, _key: dict = Depends(require_api_key)):
-    colors, source = await generate_palette(body.seed, model=body.model, mode=body.mode, locked=body.locked)
+    colors, source = await generate_palette(body.seed, model=body.model, mode=body.mode,
+                                            locked=body.locked, style=body.style)
     return {
         "source": source,
+        "style": body.style,
         "seed": body.seed,
         "locked": body.locked,
         "colors": [{"hex": c, "text_color": cm.best_text_color(cm.hex_to_rgb(c)),

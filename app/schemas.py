@@ -65,6 +65,9 @@ class PaletteRequest(BaseModel):
     model: Literal["ui", "default"] = "ui"
     mode: Literal["complementary", "analogous", "triadic", "split-complementary", "tetradic"] = Field(
         "analogous", description="Гармонія для локального генератора (якщо Colormind недоступний)")
+    style: Literal["balanced", "vivid", "pastel", "deep"] = Field(
+        "balanced", description="Настрій палітри: balanced — як дав генератор, vivid — соковиті яскраві кольори, "
+                                "pastel — м'які світлі, deep — насичені темні. Закріплені кольори не змінюються.")
 
     locked: list[str | None] | None = Field(
         None, min_length=5, max_length=5,

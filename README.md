@@ -78,7 +78,7 @@ curl -H "X-API-Key: sk_..." https://api.olesia-bokhonok.politechlinux.webunivers
 | 13 | GET | `/tools/contrast?fg=&bg=` | Контраст двох кольорів, рівні AA/AAA, підказка кольору |
 | 14 | GET | `/tools/colors/{hex}` | Опис кольору: RGB, HSL, яскравість, назва |
 | 15 | GET | `/tools/colors/{hex}/shades` | Шкала відтінків (типово 50–950, `count` від 5 до 15) з контрастом |
-| 16 | POST | `/tools/palette` | Палітра з 5 кольорів, закріплені позиції `locked` (Colormind; локальний запасний генератор) |
+| 16 | POST | `/tools/palette` | Палітра з 5 кольорів, закріплені позиції `locked`, стиль `style` (vivid / pastel / deep) (Colormind; локальний запасний генератор) |
 | 17 | POST | `/tools/colorblind` | Симуляція порушень кольоросприйняття: протанопія, дейтеранопія, тританопія, ахроматопсія |
 | 18 | GET | `/fonts` | Каталог шрифтів з фільтрами (кирилиця, категорія) |
 | 19 | GET | `/fonts/pairs?heading=` | Шрифт для тексту до шрифту заголовків |

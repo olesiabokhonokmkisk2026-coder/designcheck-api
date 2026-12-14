@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@500;600;700&family=Golos+Text:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <!-- ?v=… змінюється з кожним оновленням оформлення, щоб браузер не брав стару копію з кешу -->
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <a class="skip" href="#main">Перейти до вмісту</a>
@@ -141,6 +141,31 @@
     </form>
   </dialog>
 
+  <!-- зміна кольору в проєкті -->
+  <dialog id="colorDialog" aria-labelledby="colorDialogTitle">
+    <form id="colorForm" novalidate>
+      <h2 id="colorDialogTitle">Змінити колір</h2>
+      <div class="cd-preview" id="cdPreview" aria-hidden="true">
+        <span class="cd-aa">Aa</span>
+        <span class="cd-hex" id="cdHex"></span>
+      </div>
+      <p class="cd-contrast small" id="cdContrast" aria-live="polite"></p>
+      <div class="form-grid">
+        <label class="field wide">Колір
+          <span class="color-field wide"><input type="color" name="pick" aria-label="Вибір кольору на палітрі"><input name="hex" maxlength="24" spellcheck="false" aria-label="Колір: HEX, RGB або HSL"></span>
+        </label>
+        <label class="field">Назва токена<input name="token" required maxlength="40" autocomplete="off"></label>
+        <label class="field">Роль<select name="role"></select></label>
+      </div>
+      <p class="form-hint">Колір можна ввести як HEX (#2563EB), RGB (37, 99, 235) або HSL, або вибрати на палітрі.</p>
+      <p class="form-error" id="colorDialogError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" data-close>Скасувати</button>
+        <button type="submit" class="btn primary">Зберегти зміни</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- підтвердження небезпечних дій -->
   <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
     <form method="dialog">
@@ -154,6 +179,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

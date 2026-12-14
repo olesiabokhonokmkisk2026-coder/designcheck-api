@@ -710,15 +710,62 @@ async function pageProject(id, params, alive) {
         toast("Колір видалено", "success"); render();
       }
       if (a === "recolor") {
-        const picker = Object.assign(document.createElement("input"), { type: "color", value: btn.dataset.hex.toLowerCase() });
-        picker.addEventListener("change", async () => {
-          try { await api(`/colors/${btn.dataset.id}`, { method: "PATCH", body: { hex: picker.value } }); toast("Колір змінено", "success"); render(); }
-          catch (err) { toast(err.message, "error"); }
-        });
-        picker.click();
+        const color = p.colors.find((c) => String(c.id) === btn.dataset.id);
+        if (color) openColorDialog(color);
       }
     } catch (err) { toast(err.message, "error"); }
   };
+}
+
+// Вікно зміни кольору: великий зразок, живий контраст, назва токена і роль
+function openColorDialog(color) {
+  const d = $("#colorDialog"), form = $("#colorForm"), f = form.elements, err = $("#colorDialogError");
+  // нові слухачі щоразу: замінюємо поля їхніми копіями, щоб старі обробники не накопичувались
+  for (const name of ["pick", "hex"]) { const el = f[name]; el.replaceWith(el.cloneNode(true)); }
+  f.token.value = color.token;
+  f.hex.value = color.hex;
+  f.pick.value = color.hex.toLowerCase();
+  f.hex.removeAttribute("aria-invalid");
+  f.role.innerHTML = Object.entries(ROLES).map(([v, t]) => `<option value="${v}" ${v === color.role ? "selected" : ""}>${t}</option>`).join("");
+  err.textContent = "";
+
+  const preview = () => {
+    const hex = parseColor(f.hex.value) || color.hex;
+    const box = $("#cdPreview");
+    box.style.background = hex;
+    box.style.color = inkOn(hex);
+    $("#cdHex").textContent = hex;
+    const w = contrast(hex, "#FFFFFF"), k = contrast(hex, "#000000");
+    const mark = (r) => (r >= 4.5 ? '<span class="badge pass">AA</span>' : r >= 3 ? '<span class="badge warn">лише великий текст</span>' : '<span class="badge fail">FAIL</span>');
+    $("#cdContrast").innerHTML = `На білому <b>${w.toFixed(2)}:1</b> ${mark(w)} &nbsp; На чорному <b>${k.toFixed(2)}:1</b> ${mark(k)}`;
+  };
+  linkColorInputs(f.pick, f.hex, preview);
+  preview();
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const token = f.token.value.trim().toLowerCase();
+    const hex = parseColor(f.hex.value);
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(token)) { err.textContent = "Назва токена: латинські літери, цифри й дефіс, починається з літери."; f.token.focus(); return; }
+    if (!hex) { err.textContent = "Колір не розпізнано. Введіть HEX (#2563EB), RGB (37, 99, 235) або HSL (hsl(221, 83%, 53%))."; f.hex.focus(); return; }
+    const body = {};
+    if (token !== color.token) body.token = token;
+    if (hex !== color.hex) body.hex = hex;
+    if (f.role.value !== color.role) body.role = f.role.value;
+    if (!Object.keys(body).length) { d.close(); return; }
+    const submit = form.querySelector("[type=submit]");
+    await withBusy(submit, "Зберігаю…", async () => {
+      try {
+        await api(`/colors/${color.id}`, { method: "PATCH", body });
+        d.close();
+        toast("Колір змінено", "success");
+        render();
+      } catch (e2) { err.textContent = e2.message; }
+    });
+  };
+  d.showModal();
+  f.hex.focus();
+  f.hex.select();
 }
 
 function linkColorInputs(pick, text, onChange) {
@@ -843,12 +890,18 @@ async function pagePalette(params, alive) {
   const projects = await getProjects();
   if (!alive()) return;
   view().innerHTML = `
-    <div class="page-head"><div><h1>Генератор кольорових палітр</h1><p>Нейромережа Colormind підбирає гармонійні кольори для інтерфейсу. Закріпіть кольори, які подобаються, і згенеруйте решту ще раз.</p></div></div>
+    <div class="page-head"><div><h1>Генератор кольорових палітр</h1><p>Нейромережа Colormind підбирає гармонійні кольори для інтерфейсу, а стиль робить їх соковитими, пастельними або глибокими. Закріпіть кольори, які подобаються, і згенеруйте решту ще раз.</p></div></div>
     ${toolsNav("palette")}
     <div class="card">
       <div class="row end">
         <label class="field">Основний колір${colorField("seedHex", "#0B6E91", "Основний колір")}</label>
         <label class="switch"><input type="checkbox" id="useSeed" checked> Закріпити основний колір першим</label>
+        <label class="field">Стиль<select id="paletteStyle">
+          <option value="vivid" selected>Соковита</option>
+          <option value="balanced">Як у Colormind</option>
+          <option value="pastel">Пастельна</option>
+          <option value="deep">Глибока</option>
+        </select></label>
         <label class="field">Скільки палітр<select id="paletteCount"><option>1</option><option selected>2</option><option>3</option></select></label>
         <button class="btn primary" id="paletteBtn" type="button">Згенерувати</button>
       </div>
@@ -860,11 +913,12 @@ async function pagePalette(params, alive) {
     const base = parseColor($("#seedHex").value);
     if ($("#useSeed").checked && !base) return toast("Основний колір не розпізнано", "error");
     const n = Number($("#paletteCount").value);
+    const style = $("#paletteStyle").value;
     await withBusy(e.currentTarget, "Генерую…", async () => {
       try {
         const locked = $("#useSeed").checked ? [base, null, null, null, null] : [null, null, null, null, null];
         state.palettes = [];
-        for (let i = 0; i < n; i++) state.palettes.push(await fetchPalette(locked));
+        for (let i = 0; i < n; i++) state.palettes.push(await fetchPalette(locked, style));
         renderPalettes();
       } catch (err) { toast(err.message, "error"); }
     });
@@ -873,9 +927,11 @@ async function pagePalette(params, alive) {
   $("#palettesOut").addEventListener("click", onPaletteClick);
 }
 
-async function fetchPalette(locked) {
-  const p = await api("/tools/palette", { method: "POST", body: { locked, model: "ui" } });
-  return { colors: p.colors.map((c) => c.hex), info: p.colors, locks: locked.map(Boolean), source: p.source };
+const STYLE_NAMES = { vivid: "соковита", balanced: "як у Colormind", pastel: "пастельна", deep: "глибока" };
+
+async function fetchPalette(locked, style = "vivid") {
+  const p = await api("/tools/palette", { method: "POST", body: { locked, model: "ui", style } });
+  return { colors: p.colors.map((c) => c.hex), info: p.colors, locks: locked.map(Boolean), source: p.source, style };
 }
 
 function paletteCheck(colors) {
@@ -896,7 +952,7 @@ function renderPalettes() {
     const [bgc, , mid, , txt] = [sorted[0], sorted[1], sorted[2], sorted[3], sorted[4]];
     const brand = p.colors.find((c) => c !== bgc && c !== txt && contrast(c, bgc) >= 3) || mid;
     return `<section class="card" aria-label="Палітра ${i + 1}">
-      <div class="card-head"><h2>Палітра ${i + 1}</h2><span class="badge ${p.source === "colormind" ? "info" : "neutral"}">${p.source === "colormind" ? "Colormind" : "Локальний генератор"}</span></div>
+      <div class="card-head"><h2>Палітра ${i + 1}</h2><span class="badge ${p.source === "colormind" ? "info" : "neutral"}">${p.source === "colormind" ? "Colormind" : "Локальний генератор"} · ${STYLE_NAMES[p.style] || STYLE_NAMES.vivid}</span></div>
       <div class="palette-row">${p.colors.map((c, j) => {
         const ink = inkOn(c);
         return `<div class="pal-slot" style="background:${c};color:${ink};--slot-bg:${c}">
@@ -951,7 +1007,7 @@ async function onPaletteClick(e) {
     if (p.locks.every(Boolean)) return toast("Усі кольори закріплені. Відкріпіть хоча б один.", "error");
     await withBusy(b, "Генерую…", async () => {
       try {
-        const np = await fetchPalette(p.colors.map((c, j) => (p.locks[j] ? c : null)));
+        const np = await fetchPalette(p.colors.map((c, j) => (p.locks[j] ? c : null)), p.style);
         np.locks = p.locks;
         state.palettes[i] = np;
         renderPalettes();
